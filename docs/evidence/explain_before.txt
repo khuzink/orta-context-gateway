@@ -1,0 +1,31 @@
+DROP INDEX
+                                                               QUERY PLAN                                                                
+-----------------------------------------------------------------------------------------------------------------------------------------
+ Limit  (cost=6887.99..6893.83 rows=50 width=70) (actual time=11.949..14.149 rows=50 loops=1)
+   Buffers: shared hit=4383
+   InitPlan 1 (returns $0)
+     ->  Seq Scan on consents  (cost=0.00..13.62 rows=1 width=16) (actual time=0.013..0.052 rows=1 loops=1)
+           Filter: (recipient_name = 'Load Test 7'::text)
+           Rows Removed by Filter: 203
+           Buffers: shared hit=5
+   ->  Gather Merge  (cost=6874.37..7020.21 rows=1250 width=70) (actual time=11.947..14.142 rows=50 loops=1)
+         Workers Planned: 2
+         Params Evaluated: $0
+         Workers Launched: 2
+         Buffers: shared hit=4383
+         ->  Sort  (cost=5874.35..5875.91 rows=625 width=70) (actual time=9.441..9.444 rows=17 loops=3)
+               Sort Key: audit_events.created_at DESC, audit_events.id DESC
+               Sort Method: top-N heapsort  Memory: 36kB
+               Buffers: shared hit=4378
+               Worker 0:  Sort Method: quicksort  Memory: 25kB
+               Worker 1:  Sort Method: quicksort  Memory: 25kB
+               ->  Parallel Seq Scan on audit_events  (cost=0.00..5853.58 rows=625 width=70) (actual time=5.612..9.235 rows=500 loops=3)
+                     Filter: (consent_id = $0)
+                     Rows Removed by Filter: 99569
+                     Buffers: shared hit=4290
+ Planning:
+   Buffers: shared hit=205
+ Planning Time: 0.650 ms
+ Execution Time: 14.245 ms
+(26 rows)
+

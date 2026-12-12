@@ -1,0 +1,20 @@
+CREATE INDEX
+ANALYZE
+                                                                      QUERY PLAN                                                                      
+------------------------------------------------------------------------------------------------------------------------------------------------------
+ Limit  (cost=14.05..186.53 rows=50 width=70) (actual time=0.052..0.085 rows=50 loops=1)
+   Buffers: shared hit=54 read=3
+   InitPlan 1 (returns $0)
+     ->  Seq Scan on consents  (cost=0.00..13.62 rows=1 width=16) (actual time=0.007..0.028 rows=1 loops=1)
+           Filter: (recipient_name = 'Load Test 7'::text)
+           Rows Removed by Filter: 203
+           Buffers: shared hit=5
+   ->  Index Scan using idx_audit_consent_created on audit_events  (cost=0.42..5178.48 rows=1501 width=70) (actual time=0.051..0.079 rows=50 loops=1)
+         Index Cond: (consent_id = $0)
+         Buffers: shared hit=54 read=3
+ Planning:
+   Buffers: shared hit=156 read=1
+ Planning Time: 0.328 ms
+ Execution Time: 0.107 ms
+(14 rows)
+
