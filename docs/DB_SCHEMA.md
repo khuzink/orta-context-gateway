@@ -1,6 +1,6 @@
 # Схема базы ORTA Context Gateway
 
-PostgreSQL 16. Владелец схемы — `orta_admin`. Приложение подключается только как `orta_app`. Миграции: `db/migrations/001_init.sql`, затем `db/migrations/002_add_revoke_reason.sql`. Учёт версий — таблица `schema_migrations`.
+PostgreSQL 16. Владелец схемы — `orta_admin`. Приложение подключается только как `orta_app`. Миграции: `001_init.sql`, `002_add_revoke_reason.sql`, `003_audit_details_by_event.sql`, `004_tighten_audit_details_checks.sql`. Учёт версий — таблица `schema_migrations`.
 
 Пять предметных таблиц и таблица миграций. Физического `DELETE` утверждений и разрешений в API нет. Все внешние ключи — `ON DELETE RESTRICT`.
 
@@ -47,7 +47,16 @@ PostgreSQL 16. Владелец схемы — `orta_admin`. Приложени�
 
 Код отказа триггеров и CHECK — `23514`. Составной FK на чужое утверждение — `23503` (`consent_claims_claim_id_owner_id_fkey`). Повтор `granted`/`revoked` — `23505`. Нехватка прав `orta_app` — `42501`.
 
-`audit_events.details` принимает только ключи `claim_count`, `reason`, `has_reason`, `via`. `reason` — одно из `revoked`, `expired`, `not_granted`. `claim_count` — целое `0..20`. Текст причины отзыва в журнал не пишется: только `has_reason` и `via = api`.
+`audit_events.details` принимает только ключи `claim_count`, `reason`, `has_reason`, `via`. Миграция `004` задаёт состав по типу события и не оставляет лазейку трёхзначной логики SQL (`NULL` в `CHECK` иначе считается успехом):
+
+| Событие | Обязательный состав |
+| --- | --- |
+| `granted` | только `claim_count`, JSON-число, целое `1..20` (ноль и JSON `null` запрещены) |
+| `read_allowed` | только `claim_count`, JSON-число, целое `0..20` (JSON `null` запрещён) |
+| `read_denied` | только `reason`, JSON-строка `revoked`, `expired` или `not_granted` (JSON `null` запрещён) |
+| `revoked` | `has_reason` — JSON-boolean, `via` — JSON-строка `api`; оба обязательны, JSON `null` запрещён |
+
+Текст причины отзыва в журнал не пишется.
 
 ## Транзакция отзыва
 

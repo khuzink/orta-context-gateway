@@ -110,3 +110,13 @@ GREEN после правки: тот же тест получает `403 permis
 - В текстах API токен — однократный показ, не одноразовое использование.
 
 Итог после этих правок: **79 passed, 0 skipped, 0 failed** (`docs/evidence/pytest_all.txt`).
+
+## Дожим R-02 и R-05
+
+### R-02. Runtime без admin-секретов по умолчанию
+
+`.env` содержит только настройки `orta_app` и JWT. `.env.admin` — пароль администратора, `ADMIN_DATABASE_URL` и переменные Docker. `init_env.sh` создаёт оба файла и умеет разрезать старый общий `.env`. FastAPI читает только `.env` и завершается, если в процессе есть admin-переменные. `run_app_test.sh` и процессы uvicorn в тестах эти переменные снимают. Docker запускается как `docker compose --env-file .env.admin`.
+
+### R-05. Миграция 004
+
+`001`–`003` не менялись. `004_tighten_audit_details_checks.sql` пересоздаёт четыре CHECK так, чтобы JSON `null` и отсутствующий ключ давали FALSE, а не UNKNOWN. `granted.claim_count` — целое `1..20`. `read_allowed.claim_count` — целое `0..20` и не JSON `null`. `read_denied.reason` — строка из белого списка. `revoked.has_reason` — boolean, `revoked.via` — строка `api`. Учебный дамп снят заново уже с этой схемой.

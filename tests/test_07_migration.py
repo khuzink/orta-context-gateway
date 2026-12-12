@@ -62,7 +62,7 @@ def test_migration_preserves_v1_rows(isolated_db, tmp_path):
             "SELECT count(*) FILTER (WHERE revoke_reason IS NOT NULL) FROM consents"
         ).fetchone()[0]
     assert with_reason == 0
-    assert _versions(db["admin_url"]) == ["001", "002", "003"]
+    assert _versions(db["admin_url"]) == ["001", "002", "003", "004"]
     with psycopg.connect(db["admin_url"], autocommit=True) as conn:
         with pytest.raises(psycopg.Error) as caught:
             conn.execute(

@@ -86,4 +86,4 @@ tests/test_06_access.py::test_backend_starts_without_admin_secrets PASSED [ 97%]
 tests/test_07_migration.py::test_migration_preserves_v1_rows PASSED      [ 98%]
 tests/test_08_backup.py::test_backup_and_restore PASSED                  [100%]
 
-============================= 79 passed in 38.70s ==============================
+============================= 79 passed in 39.67s ==============================

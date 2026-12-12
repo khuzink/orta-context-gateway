@@ -2,7 +2,7 @@
 
 Прогон: PostgreSQL 16 в Docker, порт только `127.0.0.1:5432`, база автотестов `orta_test`, `APP_ENV=test`. Команда: `pytest -v -rs tests/`.
 
-Фактический итог, зафиксированный в `docs/evidence/pytest_all.txt`: **79 passed, 0 skipped, 0 failed** (38.70 с). Пропусков и `xfail` в `tests/` нет. После ревью PR #1 к восьми обязательным тестам добавлены проверки R-01–R-05; ожидаемые результаты T1–T8 ниже не переписывались.
+Фактический итог, зафиксированный в `docs/evidence/pytest_all.txt`: **79 passed, 0 skipped, 0 failed** (39.67 с). Пропусков и `xfail` в `tests/` нет. Схема включает миграцию `004`. Ожидаемые результаты T1–T8 ниже не переписывались.
 
 Поле *Expected result* взято из ТЗ v1.2.1 и после прогона не переписывалось. Проверки, которым нужен интерфейс п. 3.4, не помечаются как пройденные.
 
@@ -171,7 +171,7 @@
 | Test ID | `tests/test_02_validation.py::test_audit_details_shape_by_event_type` |
 | Initial state | Схема с миграцией `003` |
 | Expected result | Для каждого `event_type` вставка без обязательного ключа и вставка с ключом другого события дают `23514` и имя соответствующего CHECK |
-| Actual result | Восемь негативных вставок прошли ожидание. Повторный `revoked` с уже допустимым `details` по-прежнему даёт `23505 uq_audit_single_revoke` (E-22) |
+| Actual result | Негативные вставки прошли ожидание, включая `granted` с `claim_count` 0 и JSON `null`, `read_allowed` с JSON `null`, `read_denied` с `reason: null`, `revoked` с `via: null` и с `has_reason: null`. Это миграция `004`: сравнение с SQL NULL больше не проходит `CHECK`. Повторный `revoked` с допустимым `details` по-прежнему даёт `23505 uq_audit_single_revoke` (E-22). Недопустимые `reason` и `claim_count` вне диапазона сообщает уже ограничение типа события, а не `audit_details_values_chk` |
 | Evidence | `docs/evidence/pytest_all.txt`, `db/migrations/003_audit_details_by_event.sql` |
 | Status | PASS |
 | Fix | — |

@@ -38,21 +38,24 @@ PostgreSQL клиент на хосте не обязателен: `psql` и `pg
 ```bash
 git clone <ваш-репозиторий> orta-context-gateway && cd orta-context-gateway
 ./scripts/init_env.sh
-set -a; source .env; set +a
 python3 -m venv .venv && source .venv/bin/activate
 pip install -r requirements.txt
 
-docker compose up -d db
+docker compose --env-file .env.admin up -d db
+set -a; source .env.admin; set +a
 python -m scripts.migrate
 python -m app.seed
 ```
 
+`.env` — только runtime FastAPI (`orta_app`, JWT, флаги). `.env.admin` — пароль `orta_admin`, `ADMIN_DATABASE_URL` и переменные Docker. Приложение читает лишь `.env` и не стартует, если в процессе есть `ADMIN_DATABASE_URL`, `TEST_ADMIN_DATABASE_URL`, `POSTGRES_PASSWORD` или `APP_DB_PASSWORD`.
+
 База слушает только `127.0.0.1:5432`. При первом создании тома `db/init/000_roles.sh` создаёт роль `orta_app` и базу `orta_test`.
 
-Обычный запуск (рабочая база `orta_gateway`):
+Обычный запуск (рабочая база `orta_gateway`), без admin-секретов:
 
 ```bash
-APP_ENV=dev uvicorn app.main:app --host 127.0.0.1 --port 8000 --no-access-log
+set -a; source .env; set +a
+uvicorn app.main:app --host 127.0.0.1 --port 8000 --no-access-log
 ```
 
 - интерфейс-заглушка: `http://127.0.0.1:8000/`
@@ -62,6 +65,7 @@ APP_ENV=dev uvicorn app.main:app --host 127.0.0.1 --port 8000 --no-access-log
 Пароли владельцев и токены согласий печатает `python -m app.seed` и пишет в `.seed_secrets.env` (в git не попадает). Повторный засев рабочей базы — только явно:
 
 ```bash
+set -a; source .env.admin; set +a
 RESET_ALLOWED_DBS=orta_gateway python -m app.seed --reset
 ```
 
@@ -77,15 +81,15 @@ RESET_ALLOWED_DBS=orta_gateway python -m app.seed --reset
 
 ## Тесты
 
-Предусловие: контейнер базы запущен и `.env` подключён. Фикстуры сами накатывают миграции и seed в `orta_test` и поднимают uvicorn на свободных портах.
+Предусловие: контейнер базы запущен. Фикстуры читают `.env` и `.env.admin`, сами накатывают миграции и seed в `orta_test` и поднимают uvicorn уже без admin-переменных.
 
 ```bash
-docker compose up -d db
-set -a; source .env; set +a
+docker compose --env-file .env.admin up -d db
+set -a; source .env; source .env.admin; set +a
 pytest -v -rs tests/
 ```
 
-Ожидаемый итог: все тесты пройдены, `0 skipped`. Рабочая база `orta_gateway` автотестами не изменяется. В прогоне этой поставки: **72 passed, 0 skipped**.
+Ожидаемый итог: все тесты пройдены, `0 skipped`. Рабочая база `orta_gateway` автотестами не изменяется. В прогоне этой поставки: **79 passed, 0 skipped** (38–40 с), схема до миграции `004` включительно.
 
 Fault injection в автотестах включают фикстуры. Вручную он допустим только при `APP_ENV` `dev` или `test`. При `APP_ENV=prod` процесс с `ENABLE_TEST_FAULT_INJECTION=true` не стартует. Заголовок `X-Simulate-Delay-Ms` больше `MAX_TEST_DELAY_MS` (не выше 5000) даёт `422 delay_too_large`.
 
@@ -123,7 +127,7 @@ docker compose exec -T db psql -U orta_admin -d orta_restore -Atc \
 
 ```bash
 set -a; source .env; set +a
-DATABASE_URL="${DATABASE_URL%/*}/orta_restore" APP_ENV=test \
+DATABASE_URL="${TEST_DATABASE_URL%/*}/orta_restore" APP_ENV=test \
   uvicorn app.main:app --host 127.0.0.1 --port 8001 --no-access-log
 ```
 

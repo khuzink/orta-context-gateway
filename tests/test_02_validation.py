@@ -241,7 +241,7 @@ DB_CASES = [
     ("22_details_values", _sql(
         f"INSERT INTO audit_events (consent_id, actor_type, event_type, details) "
         f"VALUES ('{CON_A_ACTIVE}','recipient','read_denied','{{\"reason\":\"мой секрет\"}}')"
-    ), "23514", "audit_details_values_chk"),
+    ), "23514", "audit_details_read_denied_chk"),
     ("23_single_revoke", _sql(
         "INSERT INTO audit_events (consent_id, actor_type, actor_id, event_type, details) "
         f"VALUES ('{CON_A_REVOKED}','owner','x','revoked','{{\"has_reason\":false,\"via\":\"api\"}}')"
@@ -263,11 +263,11 @@ DB_CASES = [
     ("28_claim_count_range", _sql(
         f"INSERT INTO audit_events (consent_id, actor_type, event_type, details) "
         f"VALUES ('{CON_A_ACTIVE}','recipient','read_allowed','{{\"claim_count\":21}}')"
-    ), "23514", "audit_details_values_chk"),
+    ), "23514", "audit_details_read_allowed_chk"),
     ("29_claim_count_fraction", _sql(
         f"INSERT INTO audit_events (consent_id, actor_type, event_type, details) "
         f"VALUES ('{CON_A_ACTIVE}','recipient','read_allowed','{{\"claim_count\":1.5}}')"
-    ), "23514", "audit_details_values_chk"),
+    ), "23514", "audit_details_read_allowed_chk"),
     ("30_revision_required", _sql(
         f"UPDATE claims SET text='без ревизии' WHERE id='{CLAIM_A5}'"
     ), "23514", "revision must grow"),
@@ -359,6 +359,12 @@ def test_audit_details_shape_by_event_type(db):
     expect_on_active(
         "owner", "revoked", '{"has_reason":true,"via":"api","claim_count":1}', "audit_details_revoked_chk"
     )
+    expect_granted('{"claim_count":0}', "audit_details_granted_chk")
+    expect_granted('{"claim_count":null}', "audit_details_granted_chk")
+    expect_on_active("recipient", "read_allowed", '{"claim_count":null}', "audit_details_read_allowed_chk")
+    expect_on_active("recipient", "read_denied", '{"reason":null}', "audit_details_read_denied_chk")
+    expect_on_active("owner", "revoked", '{"has_reason":true,"via":null}', "audit_details_revoked_chk")
+    expect_on_active("owner", "revoked", '{"has_reason":null,"via":"api"}', "audit_details_revoked_chk")
 
 
 def test_seed_rows_survive_rejections(db):
