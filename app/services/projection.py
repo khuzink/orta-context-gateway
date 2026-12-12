@@ -15,7 +15,18 @@ BOUNDARIES = [
     "Доступ действует до срока или отзыва. Отзыв закрывает только последующие чтения; уже сохранённые копии вернуть нельзя.",
 ]
 
-# Valid = granted AND active_now, both computed once (MATERIALIZED, one clock_timestamp()).
+# Locks are taken in a separate statement, before this query. Under READ COMMITTED,
+# FOR SHARE that waits can return a row updated while we waited, so expires_at,
+# status, granted and the claim text must all be read only after those locks.
+_LOCK_CLAIMS_SQL = """
+SELECT cl.id
+  FROM consent_claims cc
+  JOIN claims cl ON cl.id = cc.claim_id AND cl.owner_id = cc.owner_id
+ WHERE cc.consent_id = %s
+ ORDER BY cl.id
+   FOR SHARE OF cl
+"""
+
 _PROJECTION_SQL = """
 WITH auth AS MATERIALIZED (
   SELECT c.id, c.status, c.expires_at, c.recipient_name, c.recipient_role, c.purpose,
@@ -38,8 +49,7 @@ SELECT a.status, a.expires_at, a.recipient_name, a.recipient_role, a.purpose,
                  WHERE cc.consent_id = a.id
                    AND a.granted AND a.active_now
                    AND cl.status = 'active'
-                 ORDER BY cl.id
-                   FOR SHARE OF cl) s
+                 ORDER BY cl.id) s
        ) r
 """
 
@@ -120,6 +130,8 @@ def read_projection(token: str | None) -> ProjectionResult:
                 ).fetchone()
                 if found is None:
                     raise _UnknownToken()
+                # Consent row first, then claim rows by id. Authorization runs only after both.
+                conn.execute(_LOCK_CLAIMS_SQL, (found["id"],))
                 decision = conn.execute(_PROJECTION_SQL, (found["id"],)).fetchone()
                 records = _as_records(decision["records"])
                 code, _reason, active = classify(decision["status"], decision["granted"], decision["active_now"])
