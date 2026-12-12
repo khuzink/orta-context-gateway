@@ -61,7 +61,12 @@ def current_user(
     if creds is None or creds.scheme.lower() != "bearer" or not creds.credentials:
         raise AppError(401, "unauthorized", "Требуется аутентификация")
     try:
-        payload = jwt.decode(creds.credentials, settings.jwt_secret, algorithms=["HS256"])
+        payload = jwt.decode(
+            creds.credentials,
+            settings.jwt_secret,
+            algorithms=["HS256"],
+            options={"require": ["exp", "sub"]},
+        )
         user_id = UUID(str(payload["sub"]))
     except (jwt.PyJWTError, ValueError, KeyError):
         raise AppError(401, "unauthorized", "Требуется аутентификация") from None

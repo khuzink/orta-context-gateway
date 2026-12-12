@@ -5,6 +5,7 @@ from __future__ import annotations
 import logging
 import sys
 from contextlib import asynccontextmanager
+from http import HTTPStatus
 from pathlib import Path
 
 from fastapi import FastAPI, Request
@@ -12,6 +13,7 @@ from fastapi.exceptions import RequestValidationError
 from fastapi.responses import FileResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
 from starlette.datastructures import MutableHeaders
+from starlette.exceptions import HTTPException as StarletteHTTPException
 
 from app.config import settings
 from app.db import close_pool, connection, init_pool, verify_role
@@ -34,6 +36,19 @@ DOCS_CSP = (
     "object-src 'none'; base-uri 'self'"
 )
 STATIC = Path(__file__).resolve().parents[1] / "static"
+# Shared by SecurityHeadersMiddleware and the unhandled-error response.
+# ServerErrorMiddleware sits outside this middleware, so a 500 never passes
+# through send_with_headers and must carry the headers itself.
+SECURITY_HEADERS = {
+    "Content-Security-Policy": CSP,
+    "X-Content-Type-Options": "nosniff",
+    "Cache-Control": "no-store",
+    "Referrer-Policy": "no-referrer",
+}
+_HTTP_ERROR_CODES = {
+    404: ("not_found", "Не найдено"),
+    405: ("method_not_allowed", "Метод не поддерживается"),
+}
 
 
 @asynccontextmanager
@@ -65,6 +80,9 @@ app = FastAPI(
         "Поле consent_token возвращается только в ответе POST /api/consents."
     ),
     lifespan=lifespan,
+    docs_url=None if settings.app_env == "prod" else "/docs",
+    redoc_url=None if settings.app_env == "prod" else "/redoc",
+    openapi_url=None if settings.app_env == "prod" else "/openapi.json",
 )
 
 class SecurityHeadersMiddleware:
@@ -87,10 +105,10 @@ class SecurityHeadersMiddleware:
                 headers = MutableHeaders(scope=message)
                 path = scope.get("path", "")
                 docs = path == "/docs" or path.startswith("/docs/") or path == "/redoc" or path.startswith("/redoc/")
-                headers["Content-Security-Policy"] = DOCS_CSP if docs else CSP
-                headers["X-Content-Type-Options"] = "nosniff"
-                headers["Cache-Control"] = "no-store"
-                headers["Referrer-Policy"] = "no-referrer"
+                for key, value in SECURITY_HEADERS.items():
+                    headers[key] = value
+                if docs:
+                    headers["Content-Security-Policy"] = DOCS_CSP
             await send(message)
 
         await self.app(scope, receive, send_with_headers)
@@ -134,12 +152,35 @@ async def validation_error(_request: Request, exc: RequestValidationError):
     )
 
 
+def _http_error_body(exc: StarletteHTTPException) -> dict:
+    mapped = _HTTP_ERROR_CODES.get(exc.status_code)
+    if mapped is not None:
+        code, message = mapped
+    else:
+        try:
+            phrase = HTTPStatus(exc.status_code).phrase
+        except ValueError:
+            phrase = "HTTP error"
+        code = phrase.lower().replace(" ", "_").replace("-", "_")
+        message = exc.detail if isinstance(exc.detail, str) and exc.detail else phrase
+    return {"error": {"code": code, "message": message, "details": {}}}
+
+
+@app.exception_handler(StarletteHTTPException)
+async def http_exception(_request: Request, exc: StarletteHTTPException):
+    response = JSONResponse(status_code=exc.status_code, content=_http_error_body(exc))
+    if exc.headers:
+        response.headers.update(exc.headers)
+    return response
+
+
 @app.exception_handler(Exception)
 async def unhandled(_request: Request, exc: Exception):
     logger.exception("unhandled error")
     return JSONResponse(
         status_code=500,
         content={"error": {"code": "internal_error", "message": "Внутренняя ошибка", "details": {}}},
+        headers=dict(SECURITY_HEADERS),
     )
 
 

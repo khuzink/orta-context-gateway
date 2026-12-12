@@ -2,6 +2,7 @@
 
 import hashlib
 import json
+import os
 import secrets
 import threading
 import uuid
@@ -102,6 +103,26 @@ def test_authentication_matrix(api_b, base_url, secrets, tok_a_active):
     assert patched.status_code == 405
 
 
+def test_jwt_without_exp_is_rejected(base_url, secrets):
+    anna = httpx.post(
+        base_url + "/api/auth/login",
+        json={"email": "anna@orta.test", "password": secrets["PASS_A"]},
+        timeout=HTTP_TIMEOUT_S,
+    )
+    assert anna.status_code == 200
+    claims = jwt.decode(anna.json()["token"], options={"verify_signature": False})
+    assert "exp" in claims and "sub" in claims
+    del claims["exp"]
+    token = jwt.encode(claims, os.environ["JWT_SECRET"], algorithm="HS256")
+    response = httpx.get(
+        base_url + "/api/claims",
+        headers={"Authorization": f"Bearer {token}"},
+        timeout=HTTP_TIMEOUT_S,
+    )
+    assert response.status_code == 401
+    assert response.json()["error"]["code"] == "unauthorized"
+
+
 def test_recipient_access(db, base_url, tok_a_active, tok_a_revoked, tok_a_expired):
     before = db.execute("SELECT count(*) FROM audit_events").fetchone()[0]
     allowed = projection(base_url, tok_a_active)
@@ -182,6 +203,12 @@ def test_app_role_least_privilege(app_db):
 
 
 def test_fail_closed_not_granted(db, base_url):
+    """Application-level fail-closed proof.
+
+    orta_admin inserts a consent and its claims directly, with no ``granted``
+    audit row. Projection must still deny the token.
+    """
+    assert db.execute("SELECT current_user").fetchone()[0] == "orta_admin"
     token = secrets.token_urlsafe(32)
     consent_id = str(uuid.uuid4())
     with db.transaction():
@@ -196,6 +223,10 @@ def test_fail_closed_not_granted(db, base_url):
             "INSERT INTO consent_claims (consent_id, claim_id, owner_id) VALUES (%s, %s, %s)",
             (consent_id, CLAIM_A2, USER_A),
         )
+    assert db.execute(
+        "SELECT count(*) FROM audit_events WHERE consent_id = %s AND event_type = 'granted'",
+        (consent_id,),
+    ).fetchone()[0] == 0
     response = projection(base_url, token)
     assert response.status_code == 403 and response.json()["status"] == "permission_not_granted"
     assert response.json()["records"] == []
@@ -307,6 +338,38 @@ def test_security_headers(base_url, path):
     assert response.headers.get("content-security-policy") == CSP
 
 
+def test_unhandled_error_keeps_security_headers(test_db):
+    """A 500 from the unhandled handler is built outside SecurityHeadersMiddleware."""
+    script = r"""
+from fastapi.testclient import TestClient
+from starlette.exceptions import HTTPException as StarletteHTTPException
+
+from app.main import SECURITY_HEADERS, app
+
+@app.get("/api/__unhandled_probe", include_in_schema=False)
+def _probe():
+    raise RuntimeError("unhandled probe")
+
+@app.get("/api/__status_probe", include_in_schema=False)
+def _status():
+    raise StarletteHTTPException(status_code=415, detail="unsupported")
+
+with TestClient(app, raise_server_exceptions=False) as client:
+    failed = client.get("/api/__unhandled_probe")
+    other = client.get("/api/__status_probe")
+assert failed.status_code == 500, failed.text
+body = failed.json()["error"]
+assert body["code"] == "internal_error" and body["details"] == {}
+assert "unhandled probe" not in failed.text
+for key, value in SECURITY_HEADERS.items():
+    assert failed.headers[key] == value, key
+assert other.status_code == 415, other.text
+assert other.json()["error"]["code"] == "unsupported_media_type"
+assert other.json()["error"]["details"] == {}
+"""
+    _run_app_script(test_db, script)
+
+
 def test_static_does_not_store_tokens():
     for path in Path(ROOT / "static").rglob("*"):
         if path.is_file():
@@ -381,6 +444,25 @@ def test_openapi_export_lists_contract():
     assert "recipient_role" in summary and "recipient_label" in summary
 
 
+def test_prod_hides_openapi_routes(test_db):
+    script = r"""
+from fastapi.testclient import TestClient
+from app.main import app
+
+assert app.docs_url is None and app.redoc_url is None and app.openapi_url is None
+spec = app.openapi()
+assert "/api/health" in spec["paths"]
+with TestClient(app, raise_server_exceptions=False) as client:
+    docs = client.get("/docs")
+    schema = client.get("/openapi.json")
+assert docs.status_code == 404, docs.text
+assert schema.status_code == 404, schema.text
+assert docs.json()["error"]["code"] == "not_found"
+assert schema.json()["error"]["code"] == "not_found"
+"""
+    _run_app_script(test_db, script, APP_ENV="prod")
+
+
 def test_docs_csp_does_not_weaken_api(base_url):
     docs = httpx.get(base_url + "/docs", timeout=HTTP_TIMEOUT_S)
     assert docs.status_code == 200
@@ -452,6 +534,42 @@ def test_backend_starts_without_admin_secrets(test_db):
         if proc.poll() is None:
             proc.terminate()
             proc.wait(timeout=10)
+
+
+def _runtime_env(database_url: str, **extra: str) -> dict[str, str]:
+    env = {
+        "PATH": os.environ.get("PATH", ""),
+        "HOME": os.environ.get("HOME", ""),
+        "APP_ENV": "test",
+        "DATABASE_URL": database_url,
+        "JWT_SECRET": os.environ["JWT_SECRET"],
+        "JWT_TTL_MINUTES": os.environ.get("JWT_TTL_MINUTES", "60"),
+        "ENABLE_TEST_FAULT_INJECTION": "false",
+        "MAX_TEST_DELAY_MS": os.environ.get("MAX_TEST_DELAY_MS", "5000"),
+        "ORTA_DISABLE_DOTENV": "1",
+        "PYTHONUNBUFFERED": "1",
+        "PYTHONDONTWRITEBYTECODE": "1",
+    }
+    env.update(extra)
+    leaked = [key for key in ("ADMIN_DATABASE_URL", "TEST_ADMIN_DATABASE_URL", "POSTGRES_PASSWORD", "APP_DB_PASSWORD") if key in env and env[key]]
+    assert not leaked, leaked
+    return env
+
+
+def _run_app_script(test_db, script: str, **extra: str) -> None:
+    import subprocess
+    import sys
+
+    proc = subprocess.run(
+        [sys.executable, "-c", script],
+        cwd=ROOT,
+        env=_runtime_env(test_db["app_url"], **extra),
+        capture_output=True,
+        text=True,
+        timeout=30,
+        check=False,
+    )
+    assert proc.returncode == 0, proc.stdout + proc.stderr
 
 
 def _health_ok(port: int) -> bool:

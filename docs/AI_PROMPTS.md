@@ -11,7 +11,7 @@
 - Миграция `002` без изменения старых строк и backup/restore по 16 ключам JSON-снимка — тесты 7 и 8.
 - `EXPLAIN (ANALYZE, BUFFERS)` до и после `idx_audit_consent_created` — `docs/PERFORMANCE.md`.
 
-Итог прогона: 72 passed, 0 skipped. Журнал: `docs/evidence/pytest_all.txt`.
+Итог прогона: 84 passed, 0 skipped, 0 failed (40.36 с). Журнал: `docs/evidence/pytest_all.txt`.
 
 ## Что оказалось расхождением ТЗ, а не кода
 

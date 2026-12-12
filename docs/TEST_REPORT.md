@@ -2,7 +2,7 @@
 
 Прогон: PostgreSQL 16 в Docker, порт только `127.0.0.1:5432`, база автотестов `orta_test`, `APP_ENV=test`. Команда: `pytest -v -rs tests/`.
 
-Фактический итог, зафиксированный в `docs/evidence/pytest_all.txt`: **79 passed, 0 skipped, 0 failed** (39.67 с). Пропусков и `xfail` в `tests/` нет. Схема включает миграцию `004`. Ожидаемые результаты T1–T8 ниже не переписывались.
+Фактический итог, зафиксированный в `docs/evidence/pytest_all.txt`: **84 passed, 0 skipped, 0 failed** (40.36 с). Пропусков и `xfail` в `tests/` нет. Схема включает миграцию `004`. Ожидаемые результаты T1–T8 ниже не переписывались.
 
 Поле *Expected result* взято из ТЗ v1.2.1 и после прогона не переписывалось. Проверки, которым нужен интерфейс п. 3.4, не помечаются как пройденные.
 
@@ -26,7 +26,7 @@
 | Test ID | T1 (`tests/test_01_crud.py::test_claim_crud`, `::test_grant_projection_revoke_flow`) |
 | Initial state | Схема v2, свежий seed в `orta_test`, `APP_ENV=test`, фикстуры `test_db`, `fresh_seed`, `app` |
 | Expected result | Создание утверждения `201`, `revision = 1`; правка поднимает `revision` до 2; выдача возвращает `consent_token` ровно один раз (43 символа) и не возвращает `token_hash`; устаревшая ревизия → `409 claim_revision_mismatch`; превью не пишет журнал; проекция `status=ok` и только ключи `category`, `claim_id`, `text`; правка раскрытого утверждения → `409 claim_in_active_consent`; отзыв → `200`, повторное чтение `403 permission_revoked` и пустой `records`; журнал `read_denied`, `revoked`, `read_allowed`, `granted`; архивация убирает утверждение из списка `active`. В UI на каждом шаге виден индикатор загрузки, токен показан один раз и не попадает в адрес |
-| Actual result | Перечисленные автотесты прошли в общем прогоне 72 passed. Дополнительно проверены `active_consent_count`, `GET /api/claims/{id}/consents` и `GET /api/audit` (`test_claim_consent_navigation`). Индикатор загрузки, окно однократного токена, страница специалиста и скриншоты — **Ожидает реализации UI** |
+| Actual result | Перечисленные автотесты прошли в общем прогоне 84 passed (40.36 с). Дополнительно проверены `active_consent_count`, `GET /api/claims/{id}/consents` и `GET /api/audit` (`test_claim_consent_navigation`). Индикатор загрузки, окно однократного токена, страница специалиста и скриншоты — **Ожидает реализации UI** |
 | Evidence | `docs/evidence/pytest_all.txt` |
 | Status | PASS для API и БД. Проверки UI: **Ожидает реализации UI** |
 | Fix | — |
@@ -39,11 +39,11 @@
 | Test ID | T2 (`tests/test_02_validation.py`) |
 | Initial state | Схема v2, свежий seed, `APP_ENV=test` |
 | Expected result | Невалидные запросы → `422` с полем в `details`, кроме устаревшей ревизии (`409 claim_revision_mismatch`), архивного, чужого и несуществующего UUID (`404 claim_not_found`), правки раскрытого утверждения (`409`), `PATCH` разрешения (`405`), токена в URL (`401`) и неверного пароля (`401` с общим текстом). Ровно 1000 символов → `201`. `PATCH {}` → `422` без изменения строки. Те же `text`/`category` → `200` без роста `revision` и без смены `xmin`. 33 прямых команды в БД завершаются ошибкой с ожидаемым ограничением. XSS-строка сохраняется как текст и в UI показывается буквально |
-| Actual result | API-случаи, no-op и 33 команды БД прошли. Первый прогон двух команд БД упал не из-за допуска строки, а из-за другого имени CHECK (E-18): `status='deleted'` сообщал `claims_archive_consistency_chk`, `event_type='deleted'` — `audit_actor_event_pair_chk`. После сужения этих CHECK повторный прогон зелёный, имена совпали с ТЗ, данные seed не разъехались (10 утверждений = 8 seed + два успешных `201`). Скриншот XSS как текста и скриншот подсветки полей формы — **Ожидает реализации UI** |
+| Actual result | API-случаи, no-op и 33 команды БД прошли. `PATCH /api/consents/not-a-uuid` → `405` `method_not_allowed`, `GET /api/nope` → `404` `not_found`. Первый прогон двух команд БД упал не из-за допуска строки, а из-за другого имени CHECK (E-18): `status='deleted'` сообщал `claims_archive_consistency_chk`, `event_type='deleted'` — `audit_actor_event_pair_chk`. После сужения этих CHECK повторный прогон зелёный, имена совпали с ТЗ, данные seed не разъехались (10 утверждений = 8 seed + два успешных `201`). Скриншот XSS как текста и скриншот подсветки полей формы — **Ожидает реализации UI** |
 | Evidence | `docs/evidence/pytest_all.txt`; запись E-18 в `docs/SPEC_ERRATA.md` |
 | Status | PASS для API и БД. Проверки UI: **Ожидает реализации UI** |
 | Fix | E-18: archive-consistency и actor/event pair больше не дублируют отказ CHECK типа. Ожидаемый результат теста не переписывался |
-| Retest | Полный `pytest -v -rs tests/` после правки: 72 passed |
+| Retest | Полный `pytest -v -rs tests/`: 84 passed, 0 skipped, 0 failed (40.36 с) |
 
 ### T3 — Сохранность после перезапуска
 
@@ -88,10 +88,10 @@
 
 | Поле | Значение |
 | --- | --- |
-| Test ID | T6 (`tests/test_06_access.py`) |
+| Test ID | T6 (`tests/test_06_access.py`, в том числе `test_fail_closed_not_granted`) |
 | Initial state | Свежий seed. Пользователь Б не меняет seed-утверждения А. Для архивации создаётся отдельное утверждение |
 | Expected result | Восемь попыток Б против данных А → `404`, списки Б не содержат объектов А, разрешение А остаётся `active`. Неверный, подделанный, `alg=none` и чужой JWT, токен согласия вместо JWT, JWT вместо токена согласия, отсутствие заголовка и токен в URL → `401`. `PATCH` разрешения → `405`. Действующий токен: только утверждения 1–3 и ключи `category`, `claim_id`, `text`. Отозванный и истёкший → `403` с пустым `records`. Неизвестный токен → `401` без записи в журнале. Число событий выросло на 3, токена в `details` нет. Архивация убирает утверждение из проекции. 11 команд под `orta_app` → `42501`, `rolsuper = false`, `pg_default_acl` пуст. Разрешение без `granted` → `403 permission_not_granted`. Запрос, вставший в очередь до `expires_at` и получивший блокировку после, → `403 permission_expired`, не `200` с пустым составом. На `/`, `/recipient.html`, `/api/health` и `401` от `/api/claims` есть заданный CSP |
-| Actual result | Все перечисленные автотесты, включая `test_projection_expiry_boundary` и `test_app_role_least_privilege`, прошли. Поиск `localStorage` / `sessionStorage` / `document.cookie` по текущим заглушкам в `static/` пуст; это не приёмка экранов. Скриншот страницы специалиста с отказом — **Ожидает реализации UI** |
+| Actual result | Все перечисленные автотесты, включая `test_projection_expiry_boundary` и `test_app_role_least_privilege`, прошли. Доказательство прикладного fail-closed — `test_fail_closed_not_granted`: подключение `orta_admin` вставляет разрешение прямым SQL без события `granted`, проекция отвечает `403 permission_not_granted` и `records: []`, в журнале одна строка `read_denied` с `reason: "not_granted"`. Поиск `localStorage` / `sessionStorage` / `document.cookie` по текущим заглушкам в `static/` пуст; это не приёмка экранов. Скриншот страницы специалиста с отказом — **Ожидает реализации UI** |
 | Evidence | `docs/evidence/pytest_all.txt` |
 | Status | PASS для API, роли и заголовков. Проверки UI: **Ожидает реализации UI** |
 | Fix | — |
@@ -121,7 +121,7 @@
 | Evidence | `docs/evidence/pytest_all.txt`, `docs/evidence/sample_seed.dump`, `docs/evidence/sample_seed.snap.txt`, `docs/evidence/restore_diff.txt` |
 | Status | PASS для базы и API на копии. Проверка UI: **Ожидает реализации UI** |
 | Fix | E-19: `restore.sh` снимает чужие сессии перед `DROP DATABASE`, иначе повторный прогон не мог удалить базу. По ревью цель восстановления ещё и должна входить в `RESTORE_ALLOWED_DBS` |
-| Retest | Полный `pytest -v -rs tests/` после правок ревью: 79 passed |
+| Retest | Полный `pytest -v -rs tests/`: 84 passed, 0 skipped, 0 failed (40.36 с) |
 
 ## Дополнение после ревью PR #1
 
@@ -136,7 +136,7 @@
 | Evidence | `docs/evidence/pytest_all.txt`; описание порядка блокировок в `docs/STAGE_LOG.md` |
 | Status | PASS |
 | Fix | `app/services/projection.py`: сначала `FOR SHARE` согласия, затем `FOR SHARE` утверждений по `id`, затем проверка `granted`, `status` и `expires_at > clock_timestamp()` |
-| Retest | 79 passed |
+| Retest | 84 passed, 0 skipped, 0 failed (40.36 с) |
 
 ### R-02 — процесс API без секретов администратора
 

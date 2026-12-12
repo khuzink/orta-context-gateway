@@ -1,13 +1,20 @@
 # Контракт HTTP API
 
-Машиночитаемая схема: `docs/openapi.json` (Swagger на запущенном приложении: `/docs`). Ниже — примеры. Значения вымышленные. Открытый токен согласия обозначен `<CONSENT_TOKEN>`, JWT — `<JWT>`.
+Машиночитаемая схема: `docs/openapi.json`. Её пишет `python scripts/export_openapi.py` без HTTP-запроса. Swagger на запущенном приложении: `/docs`, `/redoc`, `/openapi.json`. При `APP_ENV=prod` эти три пути не регистрируются и отвечают `404`. Ниже — примеры. Значения вымышленные. Открытый токен согласия обозначен `<CONSENT_TOKEN>`, JWT — `<JWT>`.
 
 Общие правила:
 
 - JSON, UTF-8, время — ISO 8601 с часовым поясом.
-- Владельческие маршруты: `Authorization: Bearer <JWT>`.
+- Владельческие маршруты: `Authorization: Bearer <JWT>`. Подпись проверяется как HS256, в токене обязательны `exp` и `sub`. Токен с верным секретом, но без `exp`, → `401 unauthorized`.
 - `GET /api/projection`: `Authorization: Bearer <CONSENT_TOKEN>`. Параметр `?token=` игнорируется. Токен показывается владельцу один раз и пригоден для повторных чтений, пока разрешение действует и не отозвано. Это не одноразовый токен.
 - Ошибка владельческого API: `{"error":{"code":"...","message":"...","details":{...}}}`.
+- Неизвестный путь, например `GET /api/nope`, → `404`:
+
+```json
+{ "error": { "code": "not_found", "message": "Не найдено", "details": {} } }
+```
+
+- Метод, которого нет у существующего пути, → `405` с `code` `method_not_allowed` и пустым `details`. Любой другой `HTTPException` сохраняет свой HTTP-статус и тот же объект `error`.
 - Отказ проекции устроен иначе: `{"status":"permission_revoked","records":[]}`. Это не объект `error`.
 - Успешные ответы не содержат `token_hash`, `password_hash` и открытый токен, кроме поля `consent_token` у `POST /api/consents`.
 
@@ -117,7 +124,7 @@
 
 `GET /api/consents/{id}` возвращает те же поля и массив `claims` (`id`, `category`, `text`, `status`, `revision`), плюс `revoke_reason`. Токена нет.
 
-`PATCH /api/consents/{id}` → `405 method_not_allowed`, в том числе без JWT.
+`PATCH /api/consents/{id}` → `405 method_not_allowed`, в том числе без JWT и для любого идентификатора. `not-a-uuid` не даёт `422`: путь принимает строку, а не UUID. Тело ответа: `code` `method_not_allowed`, пустой `details`. Условия выданного разрешения не редактируются — его отзывают и выдают новое.
 
 `POST /api/consents/{id}/revoke`
 

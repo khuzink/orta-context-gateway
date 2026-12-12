@@ -75,7 +75,10 @@ def get_consent(consent_id: UUID, user: CurrentUser):
     response_model=ErrorResponse,
     responses=owner_errors(405),
 )
-def patch_consent(consent_id: UUID):
+def patch_consent(consent_id: str):
+    # Any string, including a non-UUID, is the same 405. Parsing the id as UUID
+    # would answer 422 before this handler runs.
+    del consent_id
     return JSONResponse(
         status_code=405,
         content={
