@@ -72,3 +72,41 @@
 Дефекты на этом этапе не требовали правки кода.
 
 Открытый вопрос: экраны, тексты ошибок интерфейса, окно однократного токена и скриншоты для отчёта — после макетов.
+
+## Ревью PR #1, правки R-01–R-05
+
+### R-01. Авторизация проекции после блокировок
+
+RED на PostgreSQL 16, до правки `projection.py`: тест держал `FOR UPDATE` утверждения, проекция успевала посчитать `active_now = true`, ждала блокировку, срок проходил, текст менялся на `Edited after expiry`. Ответ был `200` с этим текстом.
+
+GREEN после правки: тот же тест получает `403 permission_expired` и `records: []`. Порядок: `FOR SHARE` согласия, затем `FOR SHARE` утверждений по `id`, затем один запрос с `clock_timestamp()`, `EXISTS granted` и составом. Повторно прошли Grant↔Edit, Read↔Revoke, граница `expires_at` и новые Grant↔Archive. Дедлока нет.
+
+### R-02. Runtime без admin URL
+
+`app/config.py` больше не читает `ADMIN_DATABASE_URL`. Миграции, seed и backup по-прежнему требуют его сами. `ORTA_DISABLE_DOTENV=1` не подхватывает `.env`. Тест `test_backend_starts_without_admin_secrets` поднимает uvicorn без admin-переменных и получает `{"db":"ok"}`.
+
+### R-03. OpenAPI
+
+В схеме есть `ErrorResponse`, `ProjectionOk` / `ProjectionDenied`, коды `401`/`403`/`404`/`405`/`409`/`422`/`500` на соответствующих маршрутах и схема `ConsentToken` отдельно от `OwnerJWT`. `docs/openapi.json` совпадает с `app.openapi()`.
+
+### R-04. Активное раскрытие
+
+`active_consents` и `active_consent_count` считают только активное утверждение, действующее неистёкшее разрешение и событие `granted`. Архив и недовыданное разрешение в счётчик не входят. `GET /api/claims/{id}/consents` оставляет историю и поле `granted`. В сводке есть `recipient_role`.
+
+### R-05. CHECK по типу события
+
+Миграция `003_audit_details_by_event.sql`: у `granted` и `read_allowed` обязателен только `claim_count`; у `read_denied` только `reason`; у `revoked` обязательны `has_reason` и `via`. Негативные вставки покрыты `test_audit_details_shape_by_event_type`.
+
+### Дополнительно
+
+- CSP для `/docs` и `/redoc` разрешает CDN Swagger; на `/api` и `/static` политика прежняя.
+- `restore.sh` принимает только имена из `RESTORE_ALLOWED_DBS` (по умолчанию `orta_restore`) и по-прежнему запрещает `orta_gateway`, `orta_test`, `postgres`.
+- `backup.sh` держит `SHARE` на таблицах на время JSON-снимка и `pg_dump`.
+- Тест 7 ходит в базу через `psycopg`, без `psql` на хосте.
+- Статика для будущего интерфейса: `GET /static/app.js` и `GET /static/app.css`. Самих экранов нет.
+- Оба порядка Grant↔Archive.
+- Полный текст ТЗ: `docs/ORTA_Context_Gateway_TZ_v1.2.1.md`.
+- CI: `.github/workflows/ci.yml`.
+- В текстах API токен — однократный показ, не одноразовое использование.
+
+Итог после этих правок: **79 passed, 0 skipped, 0 failed** (`docs/evidence/pytest_all.txt`).

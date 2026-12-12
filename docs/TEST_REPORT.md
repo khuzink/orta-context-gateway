@@ -2,7 +2,7 @@
 
 Прогон: PostgreSQL 16 в Docker, порт только `127.0.0.1:5432`, база автотестов `orta_test`, `APP_ENV=test`. Команда: `pytest -v -rs tests/`.
 
-Фактический итог, зафиксированный в `docs/evidence/pytest_all.txt`: **72 passed, 0 skipped, 0 failed** (около 31 с). Пропусков и `xfail` в `tests/` нет.
+Фактический итог, зафиксированный в `docs/evidence/pytest_all.txt`: **79 passed, 0 skipped, 0 failed** (38.70 с). Пропусков и `xfail` в `tests/` нет. После ревью PR #1 к восьми обязательным тестам добавлены проверки R-01–R-05; ожидаемые результаты T1–T8 ниже не переписывались.
 
 Поле *Expected result* взято из ТЗ v1.2.1 и после прогона не переписывалось. Проверки, которым нужен интерфейс п. 3.4, не помечаются как пройденные.
 
@@ -120,5 +120,59 @@
 | Actual result | Тест прошёл: снимки совпали, четыре строки `privileges:orta_app` на месте, триггер append-only сработал, приложение на восстановленной базе ответило `200` и на список, и на проекцию. Учебный дамп seed без прогона тестов сверен отдельно: `docs/evidence/restore_diff.txt` содержит `IDENTICAL`. Скриншот UI — **Ожидает реализации UI** |
 | Evidence | `docs/evidence/pytest_all.txt`, `docs/evidence/sample_seed.dump`, `docs/evidence/sample_seed.snap.txt`, `docs/evidence/restore_diff.txt` |
 | Status | PASS для базы и API на копии. Проверка UI: **Ожидает реализации UI** |
-| Fix | E-19: `restore.sh` снимает чужие сессии перед `DROP DATABASE`, иначе повторный прогон не мог удалить базу |
-| Retest | Полный `pytest -v -rs tests/` после правки скрипта: 72 passed |
+| Fix | E-19: `restore.sh` снимает чужие сессии перед `DROP DATABASE`, иначе повторный прогон не мог удалить базу. По ревью цель восстановления ещё и должна входить в `RESTORE_ALLOWED_DBS` |
+| Retest | Полный `pytest -v -rs tests/` после правок ревью: 79 passed |
+
+## Дополнение после ревью PR #1
+
+### R-01 — авторизация проекции не должна устаревать за время ожидания блокировки
+
+| Поле | Значение |
+| --- | --- |
+| Test ID | `tests/test_06_access.py::test_projection_auth_is_not_stale_after_claim_lock_wait` |
+| Initial state | Новое утверждение и разрешение со сроком около 6 секунд. Админское соединение держит `FOR UPDATE` утверждения до истечения срока и записывает текст `Edited after expiry` |
+| Expected result | После ожидания блокировки решение о сроке принимается заново. Проекция не отдаёт текст, изменённый уже после `expires_at`: `403 permission_expired`, `records: []` |
+| Actual result | RED до правки: `200`, `status=ok`, в `records` текст `Edited after expiry` (CTE успел записать `active_now=true` до `FOR SHARE` утверждения). GREEN после правки: `403 permission_expired`, пустой `records`, этого текста в ответе нет. Grant↔Edit, Read↔Revoke, граница срока и Grant↔Archive в том же прогоне прошли |
+| Evidence | `docs/evidence/pytest_all.txt`; описание порядка блокировок в `docs/STAGE_LOG.md` |
+| Status | PASS |
+| Fix | `app/services/projection.py`: сначала `FOR SHARE` согласия, затем `FOR SHARE` утверждений по `id`, затем проверка `granted`, `status` и `expires_at > clock_timestamp()` |
+| Retest | 79 passed |
+
+### R-02 — процесс API без секретов администратора
+
+| Поле | Значение |
+| --- | --- |
+| Test ID | `tests/test_06_access.py::test_backend_starts_without_admin_secrets` |
+| Initial state | Окружение процесса без `ADMIN_DATABASE_URL`, `POSTGRES_PASSWORD` и без чтения `.env` (`ORTA_DISABLE_DOTENV=1`). `DATABASE_URL` указывает на `orta_app` |
+| Expected result | Процесс стартует, `GET /api/health` возвращает `db: ok` |
+| Actual result | Тест прошёл |
+| Evidence | `docs/evidence/pytest_all.txt` |
+| Status | PASS |
+| Fix | — |
+| Retest | — |
+
+### R-04 — что считается активным раскрытием
+
+| Поле | Значение |
+| --- | --- |
+| Test ID | `tests/test_01_crud.py::test_active_disclosure_ignores_archive_and_ungranted` |
+| Initial state | Новое утверждение. Прямой SQL создаёт разрешение без `granted`. Затем API выдаёт другое разрешение и архивирует утверждение |
+| Expected result | Без `granted` счётчик `active_consent_count` равен 0, история в `GET /api/claims/{id}/consents` сохраняется с `granted: false` и `recipient_role`. После архивации счётчик снова 0, выданное разрешение в истории остаётся |
+| Actual result | Тест прошёл |
+| Evidence | `docs/evidence/pytest_all.txt` |
+| Status | PASS |
+| Fix | — |
+| Retest | — |
+
+### R-05 — состав `details` по типу события
+
+| Поле | Значение |
+| --- | --- |
+| Test ID | `tests/test_02_validation.py::test_audit_details_shape_by_event_type` |
+| Initial state | Схема с миграцией `003` |
+| Expected result | Для каждого `event_type` вставка без обязательного ключа и вставка с ключом другого события дают `23514` и имя соответствующего CHECK |
+| Actual result | Восемь негативных вставок прошли ожидание. Повторный `revoked` с уже допустимым `details` по-прежнему даёт `23505 uq_audit_single_revoke` (E-22) |
+| Evidence | `docs/evidence/pytest_all.txt`, `db/migrations/003_audit_details_by_event.sql` |
+| Status | PASS |
+| Fix | — |
+| Retest | — |

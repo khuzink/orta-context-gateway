@@ -6,7 +6,7 @@
 
 - JSON, UTF-8, время — ISO 8601 с часовым поясом.
 - Владельческие маршруты: `Authorization: Bearer <JWT>`.
-- `GET /api/projection`: `Authorization: Bearer <CONSENT_TOKEN>`. Параметр `?token=` игнорируется.
+- `GET /api/projection`: `Authorization: Bearer <CONSENT_TOKEN>`. Параметр `?token=` игнорируется. Токен показывается владельцу один раз и пригоден для повторных чтений, пока разрешение действует и не отозвано. Это не одноразовый токен.
 - Ошибка владельческого API: `{"error":{"code":"...","message":"...","details":{...}}}`.
 - Отказ проекции устроен иначе: `{"status":"permission_revoked","records":[]}`. Это не объект `error`.
 - Успешные ответы не содержат `token_hash`, `password_hash` и открытый токен, кроме поля `consent_token` у `POST /api/consents`.
@@ -81,9 +81,9 @@
 }
 ```
 
-`recipient_label` равен `recipient_name`. В этот список попадают только разрешения со `status = active` и `expires_at` в будущем, поэтому у элемента сводки `status` всегда `active`.
+`recipient_label` равен `recipient_name`. Рядом всегда есть `recipient_role`. В этот список попадает разрешение, только если утверждение само `active`, разрешение `active` и не истекло и в журнале есть `granted`. Поэтому у элемента сводки `status` всегда `active`.
 
-`GET /api/claims/{id}/consents` — все разрешения владельца, в составе которых есть это утверждение, от новых к старым. Здесь `status` уже эффективный: `active`, `expired` или `revoked`. Чужое утверждение → `404`.
+`GET /api/claims/{id}/consents` — все разрешения владельца, в составе которых есть это утверждение, от новых к старым, включая архивное утверждение и разрешение без `granted`. Здесь `status` уже эффективный: `active`, `expired` или `revoked`. Поле `granted` — было ли событие выдачи. Чужое утверждение → `404`.
 
 ## Разрешения
 
