@@ -247,6 +247,60 @@ def test_projection_expiry_boundary(api_a, db, base_url):
     assert projection(base_url, token).status_code == 403
 
 
+def test_projection_auth_is_not_stale_after_claim_lock_wait(api_a, db, base_url):
+    """R-01: authorization must not be fixed before FOR SHARE on claims.
+
+    Under READ COMMITTED a lock wait can return a newer claim row. If
+    active_now was computed before that wait, an edit that becomes legal only
+    after expiry is returned as a successful projection.
+    """
+    import psycopg
+
+    created = api_a.post("/api/claims", json={"category": "goal", "text": "Original text"}).json()
+    claim_id = created["id"]
+    expires_at = datetime.now(timezone.utc) + timedelta(seconds=6)
+    granted = api_a.post(
+        "/api/consents",
+        json=consent_body([{"id": claim_id, "revision": 1}], expires_at=expires_at, label="stale-auth"),
+    )
+    assert granted.status_code == 201, granted.text
+    consent_id, token = granted.json()["id"], granted.json()["consent_token"]
+
+    holder = psycopg.connect(ADMIN_URL, autocommit=False)
+    try:
+        holder.execute("SELECT 1 FROM claims WHERE id = %s FOR UPDATE", (claim_id,))
+        results, errors = {}, []
+        thread = threading.Thread(target=_run, args=(results, errors, "r", lambda: projection(base_url, token)))
+        thread.start()
+        wait_new_blocked(ADMIN_URL, known=set())
+        wait_until(
+            lambda: db.execute(
+                "SELECT clock_timestamp() > expires_at FROM consents WHERE id = %s",
+                (consent_id,),
+            ).fetchone()[0],
+            timeout=15,
+        )
+        holder.execute(
+            """
+            UPDATE claims
+               SET text = 'Edited after expiry',
+                   revision = revision + 1,
+                   updated_at = clock_timestamp()
+             WHERE id = %s
+            """,
+            (claim_id,),
+        )
+        holder.commit()
+    finally:
+        holder.close()
+    _finish([thread], errors)
+    response = results["r"]
+    assert response.status_code == 403, response.text
+    assert response.json()["status"] == "permission_expired"
+    assert response.json()["records"] == []
+    assert "Edited after expiry" not in response.text
+
+
 @pytest.mark.parametrize("path", ["/", "/recipient.html", "/api/health", "/api/claims"])
 def test_security_headers(base_url, path):
     response = httpx.get(base_url + path, timeout=HTTP_TIMEOUT_S)
@@ -264,7 +318,11 @@ def test_static_does_not_store_tokens():
 
 
 def test_openapi_export_lists_contract():
+    from app.main import app
+
     spec = json.loads((ROOT / "docs" / "openapi.json").read_text(encoding="utf-8"))
+    live = app.openapi()
+    assert spec == live
     expected = {
         "/api/health",
         "/api/auth/login",
@@ -282,3 +340,94 @@ def test_openapi_export_lists_contract():
         "/api/audit",
     }
     assert expected <= set(spec["paths"])
+    schemes = spec["components"]["securitySchemes"]
+    assert schemes["OwnerJWT"]["scheme"] == "bearer"
+    assert schemes["ConsentToken"]["scheme"] == "bearer"
+    error = spec["components"]["schemas"]["ErrorResponse"]["properties"]["error"]
+    assert "code" in spec["components"]["schemas"]["ErrorBody"]["properties"]
+    assert error["$ref"].endswith("/ErrorBody")
+    projection = spec["paths"]["/api/projection"]["get"]
+    assert projection["security"] == [{"ConsentToken": []}]
+    for code in ("200", "401", "403"):
+        assert code in projection["responses"]
+    denied = spec["components"]["schemas"]["ProjectionDenied"]["properties"]["status"]["enum"]
+    assert set(denied) == {"invalid_token", "permission_revoked", "permission_expired", "permission_not_granted"}
+    assert "schema" in spec["components"]["schemas"]["ProjectionOk"]["properties"]
+    claim_patch = spec["paths"]["/api/claims/{claim_id}"]["patch"]["responses"]
+    for code in ("401", "404", "409", "422"):
+        assert code in claim_patch
+    revoke = spec["paths"]["/api/consents/{consent_id}/revoke"]["post"]["responses"]
+    for code in ("200", "401", "404", "409", "422", "500"):
+        assert code in revoke
+    assert "405" in spec["paths"]["/api/consents/{consent_id}"]["patch"]["responses"]
+    summary = spec["components"]["schemas"]["ConsentLink"]["properties"]
+    assert "recipient_role" in summary and "recipient_label" in summary
+
+
+def test_docs_csp_does_not_weaken_api(base_url):
+    docs = httpx.get(base_url + "/docs", timeout=HTTP_TIMEOUT_S)
+    assert docs.status_code == 200
+    assert "swagger-ui" in docs.text
+    assert "cdn.jsdelivr.net" in docs.headers["content-security-policy"]
+    health = httpx.get(base_url + "/api/health", timeout=HTTP_TIMEOUT_S)
+    assert health.headers["content-security-policy"] == CSP
+    assert "cdn.jsdelivr.net" not in health.headers["content-security-policy"]
+    script = httpx.get(base_url + "/static/app.js", timeout=HTTP_TIMEOUT_S)
+    style = httpx.get(base_url + "/static/app.css", timeout=HTTP_TIMEOUT_S)
+    assert script.status_code == 200 and style.status_code == 200
+    assert script.headers["content-security-policy"] == CSP
+    assert style.headers["content-security-policy"] == CSP
+
+
+def test_backend_starts_without_admin_secrets(test_db):
+    import os
+    import socket
+    import subprocess
+    import sys
+
+    from tests.helpers import wait_until
+
+    with socket.socket() as sock:
+        sock.bind(("127.0.0.1", 0))
+        port = sock.getsockname()[1]
+    env = {
+        "PATH": os.environ.get("PATH", ""),
+        "HOME": os.environ.get("HOME", ""),
+        "APP_ENV": "test",
+        "DATABASE_URL": test_db["app_url"],
+        "JWT_SECRET": os.environ["JWT_SECRET"],
+        "JWT_TTL_MINUTES": os.environ.get("JWT_TTL_MINUTES", "60"),
+        "ENABLE_TEST_FAULT_INJECTION": "false",
+        "MAX_TEST_DELAY_MS": "5000",
+        "ORTA_DISABLE_DOTENV": "1",
+        "PYTHONUNBUFFERED": "1",
+    }
+    assert "ADMIN_DATABASE_URL" not in env and "POSTGRES_PASSWORD" not in env
+    proc = subprocess.Popen(
+        [sys.executable, "-m", "uvicorn", "app.main:app", "--host", "127.0.0.1", "--port", str(port), "--no-access-log"],
+        env=env,
+        cwd=ROOT,
+        stdout=subprocess.PIPE,
+        stderr=subprocess.STDOUT,
+        text=True,
+    )
+    try:
+        wait_until(lambda: _health_ok(port), timeout=20)
+        health = httpx.get(f"http://127.0.0.1:{port}/api/health", timeout=HTTP_TIMEOUT_S)
+        assert health.status_code == 200 and health.json()["db"] == "ok"
+        assert health.headers["content-security-policy"] == CSP
+    except Exception:
+        proc.terminate()
+        out, _ = proc.communicate(timeout=5)
+        raise AssertionError(out)
+    finally:
+        if proc.poll() is None:
+            proc.terminate()
+            proc.wait(timeout=10)
+
+
+def _health_ok(port: int) -> bool:
+    try:
+        return httpx.get(f"http://127.0.0.1:{port}/api/health", timeout=2).status_code == 200
+    except httpx.HTTPError:
+        return False

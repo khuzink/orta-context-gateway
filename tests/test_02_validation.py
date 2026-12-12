@@ -243,8 +243,8 @@ DB_CASES = [
         f"VALUES ('{CON_A_ACTIVE}','recipient','read_denied','{{\"reason\":\"мой секрет\"}}')"
     ), "23514", "audit_details_values_chk"),
     ("23_single_revoke", _sql(
-        f"INSERT INTO audit_events (consent_id, actor_type, actor_id, event_type) "
-        f"VALUES ('{CON_A_REVOKED}','owner','x','revoked')"
+        "INSERT INTO audit_events (consent_id, actor_type, actor_id, event_type, details) "
+        f"VALUES ('{CON_A_REVOKED}','owner','x','revoked','{{\"has_reason\":false,\"via\":\"api\"}}')"
     ), "23505", "uq_audit_single_revoke"),
     ("24_grant_without_claims", _txn(
         "INSERT INTO consents (id, owner_id, recipient_name, recipient_role, purpose, token_hash, expires_at) "
@@ -288,6 +288,77 @@ def test_db_rejects_invalid(db, name, fn, sqlstate, marker):
     blob = _expect(db, fn, sqlstate, marker)
     if name == "06_disclosed":
         assert "revision must" not in blob
+
+
+def test_audit_details_shape_by_event_type(db):
+    import uuid
+
+    def blob_of(err):
+        return " ".join(
+            part for part in (err.diag.constraint_name, err.diag.message_primary, str(err)) if part
+        )
+
+    def expect_on_active(actor, event_type, details, constraint):
+        with pytest.raises(psycopg.Error) as caught:
+            if actor == "owner":
+                db.execute(
+                    """
+                    INSERT INTO audit_events (consent_id, actor_type, actor_id, event_type, details)
+                    VALUES (%s, 'owner', %s, %s, %s::jsonb)
+                    """,
+                    (CON_A_ACTIVE, USER_A, event_type, details),
+                )
+            else:
+                db.execute(
+                    """
+                    INSERT INTO audit_events (consent_id, actor_type, actor_id, event_type, details)
+                    VALUES (%s, 'recipient', NULL, %s, %s::jsonb)
+                    """,
+                    (CON_A_ACTIVE, event_type, details),
+                )
+        err = caught.value
+        assert err.sqlstate == "23514", blob_of(err)
+        assert constraint in blob_of(err), blob_of(err)
+
+    def expect_granted(details, constraint):
+        consent_id = str(uuid.uuid4())
+        token_hash = (uuid.uuid4().hex + uuid.uuid4().hex)
+        with pytest.raises(psycopg.Error) as caught:
+            with db.transaction():
+                db.execute(
+                    """
+                    INSERT INTO consents (id, owner_id, recipient_name, recipient_role, purpose, token_hash, expires_at)
+                    VALUES (%s, %s, 'X', 'coach', 'p', %s, now() + interval '1 day')
+                    """,
+                    (consent_id, USER_A, token_hash),
+                )
+                db.execute(
+                    "INSERT INTO consent_claims (consent_id, claim_id, owner_id) VALUES (%s, %s, %s)",
+                    (consent_id, CLAIM_A5, USER_A),
+                )
+                db.execute(
+                    """
+                    INSERT INTO audit_events (consent_id, actor_type, actor_id, event_type, details)
+                    VALUES (%s, 'owner', %s, 'granted', %s::jsonb)
+                    """,
+                    (consent_id, USER_A, details),
+                )
+        err = caught.value
+        assert err.sqlstate == "23514", blob_of(err)
+        assert constraint in blob_of(err), blob_of(err)
+
+    expect_granted("{}", "audit_details_granted_chk")
+    expect_granted('{"claim_count":1,"reason":"revoked"}', "audit_details_granted_chk")
+    expect_on_active("recipient", "read_allowed", "{}", "audit_details_read_allowed_chk")
+    expect_on_active("recipient", "read_allowed", '{"claim_count":1,"via":"api"}', "audit_details_read_allowed_chk")
+    expect_on_active("recipient", "read_denied", "{}", "audit_details_read_denied_chk")
+    expect_on_active(
+        "recipient", "read_denied", '{"reason":"revoked","claim_count":1}', "audit_details_read_denied_chk"
+    )
+    expect_on_active("owner", "revoked", '{"has_reason":true}', "audit_details_revoked_chk")
+    expect_on_active(
+        "owner", "revoked", '{"has_reason":true,"via":"api","claim_count":1}', "audit_details_revoked_chk"
+    )
 
 
 def test_seed_rows_survive_rejections(db):

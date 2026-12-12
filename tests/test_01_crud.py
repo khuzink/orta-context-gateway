@@ -1,6 +1,6 @@
 """T1 — main scenario and CRUD."""
 
-from datetime import datetime
+from datetime import datetime, timedelta, timezone
 
 from tests.constants import CLAIM_A1, CLAIM_A2, CLAIM_A3, CLAIM_A4, CON_A_ACTIVE, CON_A_EXPIRED, CON_A_REVOKED, CON_B
 from tests.helpers import consent_body, projection, redact
@@ -120,8 +120,9 @@ def test_claim_consent_navigation(api_a, api_b):
     by_id = {item["id"]: item for item in claims}
     assert by_id[CLAIM_A1]["active_consent_count"] == 1
     summary = by_id[CLAIM_A1]["active_consents"][0]
-    assert set(summary) == {"id", "recipient_label", "purpose", "expires_at", "status"}
-    assert summary["id"] == CON_A_ACTIVE and summary["recipient_label"] == "Мария Л." and summary["status"] == "active"
+    assert set(summary) == {"id", "recipient_label", "recipient_role", "purpose", "expires_at", "status"}
+    assert summary["id"] == CON_A_ACTIVE and summary["recipient_label"] == "Мария Л."
+    assert summary["recipient_role"] == "psychologist" and summary["status"] == "active"
     assert by_id[CLAIM_A4]["active_consent_count"] == 0
     assert by_id[CLAIM_A2]["active_consent_count"] == 1
 
@@ -157,3 +158,48 @@ def test_claim_consent_navigation(api_a, api_b):
     }
     assert api_a.get(f"/api/consents/{CON_A_REVOKED}/audit").json() == before
     assert datetime.fromisoformat(feed[0]["created_at"])
+
+
+def test_active_disclosure_ignores_archive_and_ungranted(api_a, db):
+    created = api_a.post("/api/claims", json={"category": "goal", "text": "Раскрытие только после выдачи"})
+    assert created.status_code == 201
+    claim_id = created.json()["id"]
+    owner = created.json()["owner_id"]
+    db.execute(
+        """
+        INSERT INTO consents (owner_id, recipient_name, recipient_role, purpose, token_hash, expires_at)
+        VALUES (%s, 'Не выдано', 'coach', 'без granted', repeat('a', 64), now() + interval '2 days')
+        """,
+        (owner,),
+    )
+    consent_id = db.execute("SELECT id FROM consents WHERE recipient_name = 'Не выдано'").fetchone()[0]
+    db.execute(
+        "INSERT INTO consent_claims (consent_id, claim_id, owner_id) VALUES (%s, %s, %s)",
+        (consent_id, claim_id, owner),
+    )
+    listed = api_a.get(f"/api/claims/{claim_id}").json()
+    assert listed["active_consent_count"] == 0 and listed["active_consents"] == []
+    history = api_a.get(f"/api/claims/{claim_id}/consents").json()
+    incomplete = next(item for item in history if item["id"] == str(consent_id))
+    assert incomplete["granted"] is False
+    assert incomplete["recipient_role"] == "coach"
+
+    granted = api_a.post(
+        "/api/consents",
+        json={
+            "recipient_name": "После выдачи",
+            "recipient_role": "mentor",
+            "purpose": "проверка",
+            "expires_at": (datetime.now(timezone.utc) + timedelta(days=3)).isoformat(),
+            "claims": [{"id": claim_id, "revision": 1}],
+        },
+    )
+    assert granted.status_code == 201, granted.text
+    assert api_a.get(f"/api/claims/{claim_id}").json()["active_consent_count"] == 1
+    archived = api_a.post(f"/api/claims/{claim_id}/archive")
+    assert archived.status_code == 200
+    archived_card = api_a.get(f"/api/claims/{claim_id}").json()
+    assert archived_card["status"] == "archived"
+    assert archived_card["active_consent_count"] == 0 and archived_card["active_consents"] == []
+    still = api_a.get(f"/api/claims/{claim_id}/consents").json()
+    assert any(item["granted"] is True and item["recipient_role"] == "mentor" for item in still)

@@ -29,6 +29,11 @@ def edit(base_url, auth_a, claim_id, text):
         return api.patch(f"/api/claims/{claim_id}", json={"text": text})
 
 
+def archive(base_url, auth_a, claim_id):
+    with client(base_url, auth_a) as api:
+        return api.post(f"/api/claims/{claim_id}/archive")
+
+
 def events(db, cid):
     return [row[0] for row in db.execute("SELECT event_type FROM audit_events WHERE consent_id = %s ORDER BY id", (cid,))]
 
@@ -90,6 +95,28 @@ def test_grant_vs_edit(api_a, db, order, base_url, auth_a):
         assert "consent_token" not in granted.text and "Новый текст" not in granted.text
         assert db.execute("SELECT count(*) FROM consent_claims WHERE claim_id = %s", (claim_id,)).fetchone()[0] == 0
     assert never_changed_after_grant(db, claim_id)
+
+
+@pytest.mark.parametrize("order", ["grant_first", "archive_first"])
+def test_grant_vs_archive(api_a, db, order, base_url, auth_a):
+    created = api_a.post("/api/claims", json={"category": "goal", "text": "Гонка архива"}).json()
+    claim_id = created["id"]
+    gate = LockGate(ADMIN_URL, "SELECT 1 FROM claims WHERE id = %s FOR UPDATE", (claim_id,))
+    do_grant = lambda: grant(base_url, auth_a, [{"id": claim_id, "revision": 1}])
+    do_archive = lambda: archive(base_url, auth_a, claim_id)
+    if order == "grant_first":
+        granted, archived = ordered_race(ADMIN_URL, gate, do_grant, do_archive)
+        assert granted.status_code == 201 and archived.status_code == 200
+        viewed = projection(base_url, granted.json()["consent_token"])
+        assert viewed.status_code == 200
+        assert claim_id not in {item["claim_id"] for item in viewed.json()["records"]}
+        assert db.execute("SELECT status FROM claims WHERE id = %s", (claim_id,)).fetchone()[0] == "archived"
+    else:
+        archived, granted = ordered_race(ADMIN_URL, gate, do_archive, do_grant)
+        assert archived.status_code == 200
+        assert granted.status_code == 404 and granted.json()["error"]["code"] == "claim_not_found"
+        assert "consent_token" not in granted.text
+        assert db.execute("SELECT count(*) FROM consent_claims WHERE claim_id = %s", (claim_id,)).fetchone()[0] == 0
 
 
 def test_grant_vs_edit_any_order(api_a, db, base_url, auth_a):

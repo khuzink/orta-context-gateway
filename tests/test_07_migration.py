@@ -12,23 +12,30 @@ from tests.constants import CON_A_ACTIVE, ROOT, USER_A
 from tests.helpers import HTTP_TIMEOUT_S
 
 
-def _psql(url: str, statement: str) -> str:
-    result = subprocess.run(
-        ["psql", url, "-v", "ON_ERROR_STOP=1", "-At", "-c", statement],
-        check=True,
-        capture_output=True,
-        text=True,
-    )
-    return result.stdout.strip()
+def _columns(url: str) -> set[str]:
+    with psycopg.connect(url, autocommit=True) as conn:
+        rows = conn.execute(
+            """
+            SELECT column_name FROM information_schema.columns
+             WHERE table_schema = 'public' AND table_name = 'consents'
+            """
+        ).fetchall()
+    return {row[0] for row in rows}
+
+
+def _versions(url: str) -> list[str]:
+    with psycopg.connect(url, autocommit=True) as conn:
+        rows = conn.execute("SELECT version FROM schema_migrations ORDER BY 1").fetchall()
+    return [row[0] for row in rows]
 
 
 def _snapshot(url: str, destination):
-    subprocess.run(
-        ["psql", url, "-qAtX", "-v", "ON_ERROR_STOP=1", "-f", str(ROOT / "scripts" / "snapshot_v1.sql"), "-o", str(destination)],
-        check=True,
-        capture_output=True,
-        text=True,
-    )
+    script = (ROOT / "scripts" / "snapshot_v1.sql").read_text(encoding="utf-8")
+    select = script[script.index("SELECT") : script.rindex("COMMIT")].strip().rstrip(";")
+    with psycopg.connect(url, autocommit=True) as conn:
+        conn.execute("SET TIME ZONE 'UTC'")
+        rows = conn.execute(select).fetchall()
+    destination.write_text("".join(f"{row[0]}\n" for row in rows), encoding="utf-8")
 
 
 def test_migration_preserves_v1_rows(isolated_db, tmp_path):
@@ -42,16 +49,20 @@ def test_migration_preserves_v1_rows(isolated_db, tmp_path):
         cwd=ROOT,
         check=True,
     )
-    assert "revoke_reason" not in _psql(db["admin_url"], "\\d consents")
+    assert "revoke_reason" not in _columns(db["admin_url"])
     before = tmp_path / "before.txt"
     after = tmp_path / "after.txt"
     _snapshot(db["admin_url"], before)
     subprocess.run([sys.executable, "-m", "scripts.migrate"], env=migrate_env, cwd=ROOT, check=True)
-    assert "revoke_reason" in _psql(db["admin_url"], "\\d consents")
+    assert "revoke_reason" in _columns(db["admin_url"])
     _snapshot(db["admin_url"], after)
     assert before.read_text(encoding="utf-8") == after.read_text(encoding="utf-8")
-    assert _psql(db["admin_url"], "SELECT count(*) FILTER (WHERE revoke_reason IS NOT NULL) FROM consents") == "0"
-    assert _psql(db["admin_url"], "SELECT version FROM schema_migrations ORDER BY 1") == "001\n002"
+    with psycopg.connect(db["admin_url"], autocommit=True) as conn:
+        with_reason = conn.execute(
+            "SELECT count(*) FILTER (WHERE revoke_reason IS NOT NULL) FROM consents"
+        ).fetchone()[0]
+    assert with_reason == 0
+    assert _versions(db["admin_url"]) == ["001", "002", "003"]
     with psycopg.connect(db["admin_url"], autocommit=True) as conn:
         with pytest.raises(psycopg.Error) as caught:
             conn.execute(
@@ -106,12 +117,15 @@ def test_migration_preserves_v1_rows(isolated_db, tmp_path):
         assert revoked.status_code == 200, revoked.text
     finally:
         proc.stop()
-    assert _psql(
-        db["admin_url"],
-        f"SELECT revoke_reason FROM consents WHERE id = '{CON_A_ACTIVE}'",
-    ) == "после миграции"
-    assert _psql(
-        db["admin_url"],
-        f"SELECT details::text FROM audit_events WHERE consent_id = '{CON_A_ACTIVE}' AND event_type = 'revoked'",
-    ) in {'{"has_reason": true, "via": "api"}', '{"via": "api", "has_reason": true}'}
+    with psycopg.connect(db["admin_url"], autocommit=True) as conn:
+        reason = conn.execute(
+            "SELECT revoke_reason FROM consents WHERE id = %s",
+            (CON_A_ACTIVE,),
+        ).fetchone()[0]
+        details = conn.execute(
+            "SELECT details FROM audit_events WHERE consent_id = %s AND event_type = 'revoked'",
+            (CON_A_ACTIVE,),
+        ).fetchone()[0]
+    assert reason == "после миграции"
+    assert details == {"has_reason": True, "via": "api"}
 
