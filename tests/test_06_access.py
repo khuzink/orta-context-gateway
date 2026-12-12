@@ -318,10 +318,27 @@ def test_static_does_not_store_tokens():
 
 
 def test_openapi_export_lists_contract():
-    from app.main import app
+    import os
+    import subprocess
+    import sys
 
     spec = json.loads((ROOT / "docs" / "openapi.json").read_text(encoding="utf-8"))
-    live = app.openapi()
+    env = {
+        key: value
+        for key, value in os.environ.items()
+        if key not in {"ADMIN_DATABASE_URL", "TEST_ADMIN_DATABASE_URL", "POSTGRES_PASSWORD", "APP_DB_PASSWORD"}
+    }
+    env["ORTA_DISABLE_DOTENV"] = "1"
+    compared = subprocess.run(
+        [sys.executable, "-c", "import json; from app.main import app; json.dump(app.openapi(), open('/tmp/orta_live_openapi.json','w'))"],
+        cwd=ROOT,
+        env=env,
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    assert compared.returncode == 0, compared.stderr
+    live = json.loads(open("/tmp/orta_live_openapi.json", encoding="utf-8").read())
     assert spec == live
     expected = {
         "/api/health",
@@ -403,6 +420,17 @@ def test_backend_starts_without_admin_secrets(test_db):
         "PYTHONUNBUFFERED": "1",
     }
     assert "ADMIN_DATABASE_URL" not in env and "POSTGRES_PASSWORD" not in env
+    refused = subprocess.run(
+        [sys.executable, "-c", "import app.config"],
+        cwd=ROOT,
+        env={**env, "ADMIN_DATABASE_URL": "postgresql://orta_admin:x@127.0.0.1:5432/orta_gateway"},
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    assert refused.returncode != 0
+    assert "ADMIN_DATABASE_URL" in refused.stderr
+    assert "postgresql://orta_admin" not in refused.stderr
     proc = subprocess.Popen(
         [sys.executable, "-m", "uvicorn", "app.main:app", "--host", "127.0.0.1", "--port", str(port), "--no-access-log"],
         env=env,

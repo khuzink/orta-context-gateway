@@ -6,14 +6,22 @@ import os
 import sys
 from dataclasses import dataclass
 
+from pathlib import Path
+
 from dotenv import load_dotenv
 
 from app.envutil import parse_db_url
 
-# Migration, seed and backup read ADMIN_DATABASE_URL themselves.
-# Runtime must still start when that variable is absent, so dotenv is optional.
+# Only the runtime file. .env.admin is for Docker, migrations, seed, and backup.
+_RUNTIME_ENV = Path(__file__).resolve().parents[1] / ".env"
+_ADMIN_KEYS = (
+    "ADMIN_DATABASE_URL",
+    "TEST_ADMIN_DATABASE_URL",
+    "POSTGRES_PASSWORD",
+    "APP_DB_PASSWORD",
+)
 if os.environ.get("ORTA_DISABLE_DOTENV") != "1":
-    load_dotenv(override=False)
+    load_dotenv(_RUNTIME_ENV, override=False)
 
 _VALID_ENVS = {"dev", "test", "prod"}
 
@@ -66,6 +74,14 @@ def load_settings() -> Settings:
         _fail("MAX_TEST_DELAY_MS must be an integer")
     if max_delay < 0 or max_delay > 5000:
         _fail("MAX_TEST_DELAY_MS must be between 0 and 5000")
+
+    present = [key for key in _ADMIN_KEYS if os.environ.get(key)]
+    if present:
+        _fail(
+            "admin credentials must not be in the API process ("
+            + ", ".join(present)
+            + "). Start from .env only; do not source .env.admin"
+        )
 
     database_url = os.environ.get("DATABASE_URL", "")
     if not database_url:

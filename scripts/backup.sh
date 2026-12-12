@@ -5,10 +5,10 @@ set -euo pipefail
 cd "$(dirname "$0")/.."
 DB=${1:-orta_gateway}; OUT=${2:-backup/$DB.dump}
 mkdir -p backup "$(dirname "$OUT")"
-if [[ -z "${ADMIN_DATABASE_URL:-}" && -f .env ]]; then
+if [[ -z "${ADMIN_DATABASE_URL:-}" && -f .env.admin ]]; then
   set -a
   # shellcheck disable=SC1091
-  source .env
+  source .env.admin
   set +a
 fi
 if [[ -z "${ADMIN_DATABASE_URL:-}" ]]; then

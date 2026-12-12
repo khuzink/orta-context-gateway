@@ -18,7 +18,7 @@ ROOT = Path(__file__).resolve().parents[1]
 if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 
-load_dotenv(ROOT / ".env", override=False)
+load_dotenv(ROOT / ".env.admin", override=False)
 
 from app.crypto import hash_password, token_hash  # noqa: E402
 from app.envutil import assert_reset_allowed  # noqa: E402

@@ -1,3 +1,6 @@
+# Переменные POSTGRES_* и APP_DB_PASSWORD берутся из .env.admin:
+#   docker compose --env-file .env.admin up -d db
+# Файл .env — только runtime FastAPI и в подстановку Compose не входит.
 services:
   db:
     image: postgres:16

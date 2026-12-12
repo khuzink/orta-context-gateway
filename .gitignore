@@ -1,4 +1,5 @@
 .env
+.env.admin
 .seed_secrets.env
 .seed_test_secrets.env
 .seed_perf_secrets.env

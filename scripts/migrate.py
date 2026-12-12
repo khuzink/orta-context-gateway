@@ -15,7 +15,7 @@ MIGRATIONS = ROOT / "db" / "migrations"
 if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 
-load_dotenv(ROOT / ".env", override=False)
+load_dotenv(ROOT / ".env.admin", override=False)
 
 
 def split_sql(script: str) -> list[str]:

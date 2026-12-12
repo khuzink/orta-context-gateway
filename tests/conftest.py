@@ -17,6 +17,15 @@ from psycopg import sql
 
 ROOT = Path(__file__).resolve().parents[1]
 load_dotenv(ROOT / ".env", override=False)
+load_dotenv(ROOT / ".env.admin", override=False)
+
+# The API process must not inherit orta_admin credentials from the test runner.
+_ADMIN_KEYS = (
+    "ADMIN_DATABASE_URL",
+    "TEST_ADMIN_DATABASE_URL",
+    "POSTGRES_PASSWORD",
+    "APP_DB_PASSWORD",
+)
 
 from tests.constants import SECRETS_FILE  # noqa: E402
 from tests.helpers import HTTP_TIMEOUT_S, wait_until  # noqa: E402
@@ -48,12 +57,17 @@ class AppProc:
         self.port = _free_port()
         self.log_path = tempfile.NamedTemporaryFile(delete=False, prefix="orta-app-", suffix=".log").name
         self.env = {
-            **os.environ,
-            "APP_ENV": "test",
-            "DATABASE_URL": database_url,
-            "ENABLE_TEST_FAULT_INJECTION": "true" if fault_injection else "false",
-            "PYTHONUNBUFFERED": "1",
+            key: value for key, value in os.environ.items() if key not in _ADMIN_KEYS
         }
+        self.env.update(
+            {
+                "APP_ENV": "test",
+                "DATABASE_URL": database_url,
+                "ENABLE_TEST_FAULT_INJECTION": "true" if fault_injection else "false",
+                "PYTHONUNBUFFERED": "1",
+                "ORTA_DISABLE_DOTENV": "1",
+            }
+        )
         self.proc = None
         self._log = None
 
