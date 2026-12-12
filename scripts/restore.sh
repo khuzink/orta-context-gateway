@@ -1,11 +1,31 @@
 #!/usr/bin/env bash
 # scripts/restore.sh ДАМП [БД-назначения]   по умолчанию: orta_restore
+# Target must be on RESTORE_ALLOWED_DBS (default: orta_restore). orta_gateway and orta_test are never accepted.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 DUMP=${1:?usage: restore.sh ДАМП [БД]}; TARGET=${2:-orta_restore}
-case "$TARGET" in orta_gateway|orta_test|postgres) echo "отказ: восстанавливать можно только в отдельную БД"; exit 2;; esac
 if [[ ! "$TARGET" =~ ^[A-Za-z_][A-Za-z0-9_]*$ ]]; then
   echo "отказ: имя БД должно быть идентификатором"
+  exit 2
+fi
+case "$TARGET" in
+  orta_gateway|orta_test|postgres)
+    echo "отказ: восстанавливать в $TARGET нельзя"
+    exit 2
+    ;;
+esac
+ALLOWED="${RESTORE_ALLOWED_DBS:-orta_restore}"
+ok=0
+IFS=',' read -ra NAMES <<< "$ALLOWED"
+for name in "${NAMES[@]}"; do
+  name="${name#"${name%%[![:space:]]*}"}"
+  name="${name%"${name##*[![:space:]]}"}"
+  if [[ "$TARGET" == "$name" ]]; then
+    ok=1
+  fi
+done
+if [[ "$ok" -ne 1 ]]; then
+  echo "отказ: цель должна входить в RESTORE_ALLOWED_DBS (по умолчанию только orta_restore)"
   exit 2
 fi
 docker compose exec -T db psql -U orta_admin -d postgres -v ON_ERROR_STOP=1 \

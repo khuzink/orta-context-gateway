@@ -10,6 +10,7 @@ from pathlib import Path
 from fastapi import FastAPI, Request
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import FileResponse, JSONResponse
+from fastapi.staticfiles import StaticFiles
 from starlette.datastructures import MutableHeaders
 
 from app.config import settings
@@ -20,6 +21,18 @@ from app.routers import audit, auth, claims, consents, projection
 logger = logging.getLogger("orta")
 
 CSP = "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; object-src 'none'; base-uri 'self'"
+# Swagger UI loads its bundle from the jsDelivr CDN and an inline bootstrap script.
+# This policy is applied only to the documentation routes.
+DOCS_CSP = (
+    "default-src 'self'; "
+    "script-src 'self' 'unsafe-inline' https://cdn.jsdelivr.net; "
+    "style-src 'self' 'unsafe-inline' https://cdn.jsdelivr.net; "
+    "img-src 'self' data: https://fastapi.tiangolo.com https://cdn.jsdelivr.net; "
+    "font-src 'self' https://cdn.jsdelivr.net; "
+    "connect-src 'self'; "
+    "worker-src 'self' blob:; "
+    "object-src 'none'; base-uri 'self'"
+)
 STATIC = Path(__file__).resolve().parents[1] / "static"
 
 
@@ -47,7 +60,8 @@ app = FastAPI(
     description=(
         "Учебный API ORTA Context Gateway (ТЗ v1.2.1). "
         "Владелец управляет утверждениями и разрешениями по JWT. "
-        "Получатель читает проекцию по одноразовому токену согласия в заголовке Authorization. "
+        "Получатель читает проекцию по токену согласия в заголовке Authorization. "
+        "Токен показывается владельцу один раз и допускает повторные чтения, пока разрешение действует. "
         "Поле consent_token возвращается только в ответе POST /api/consents."
     ),
     lifespan=lifespan,
@@ -71,7 +85,9 @@ class SecurityHeadersMiddleware:
         async def send_with_headers(message):
             if message["type"] == "http.response.start":
                 headers = MutableHeaders(scope=message)
-                headers["Content-Security-Policy"] = CSP
+                path = scope.get("path", "")
+                docs = path == "/docs" or path.startswith("/docs/") or path == "/redoc" or path.startswith("/redoc/")
+                headers["Content-Security-Policy"] = DOCS_CSP if docs else CSP
                 headers["X-Content-Type-Options"] = "nosniff"
                 headers["Cache-Control"] = "no-store"
                 headers["Referrer-Policy"] = "no-referrer"
@@ -81,6 +97,7 @@ class SecurityHeadersMiddleware:
 
 
 app.add_middleware(SecurityHeadersMiddleware)
+app.mount("/static", StaticFiles(directory=STATIC), name="static")
 app.include_router(auth.router)
 app.include_router(claims.router)
 app.include_router(consents.router)
