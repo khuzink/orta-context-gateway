@@ -35,25 +35,53 @@ PostgreSQL клиент на хосте не обязателен: `psql` и `pg
 
 ## Запуск с нуля
 
+Административные команды и процесс FastAPI — это **две сессии терминала**. `set -a; source .env.admin; set +a` оставляет в оболочке `ADMIN_DATABASE_URL`, `TEST_ADMIN_DATABASE_URL`, `POSTGRES_PASSWORD` и `APP_DB_PASSWORD`. Следующий `uvicorn` в том же окне их наследует и отказывается стартовать. Так и должно быть: это защита R-02, её не отключают.
+
+`.env` — только runtime FastAPI (`orta_app`, JWT, флаги). `.env.admin` — пароль `orta_admin`, `ADMIN_DATABASE_URL` и переменные Docker. Приложение читает лишь `.env`. `docker compose --env-file .env.admin` эти переменные в оболочку не кладёт. `python -m scripts.migrate` и `python -m app.seed` читают `.env.admin` внутри своего процесса.
+
+Клонирование и окружение (один раз, любая сессия):
+
 ```bash
 git clone <ваш-репозиторий> orta-context-gateway && cd orta-context-gateway
 ./scripts/init_env.sh
 python3 -m venv .venv && source .venv/bin/activate
 pip install -r requirements.txt
+```
 
-docker compose --env-file .env.admin up -d db
+База слушает только `127.0.0.1:5432`. При первом создании тома `db/init/000_roles.sh` создаёт роль `orta_app` и базу `orta_test`.
+
+### Сессия 1. Административная: Docker, миграции, seed
+
+В этом терминале `.env.admin` экспортируют. `uvicorn` отсюда не запускают.
+
+```bash
+cd orta-context-gateway
+source .venv/bin/activate
 set -a; source .env.admin; set +a
+docker compose --env-file .env.admin up -d --wait db
 python -m scripts.migrate
 python -m app.seed
 ```
 
-`.env` — только runtime FastAPI (`orta_app`, JWT, флаги). `.env.admin` — пароль `orta_admin`, `ADMIN_DATABASE_URL` и переменные Docker. Приложение читает лишь `.env` и не стартует, если в процессе есть `ADMIN_DATABASE_URL`, `TEST_ADMIN_DATABASE_URL`, `POSTGRES_PASSWORD` или `APP_DB_PASSWORD`.
+`--wait` дожидается healthy. Без него первая миграция может стартовать, пока PostgreSQL ещё инициализирует том.
 
-База слушает только `127.0.0.1:5432`. При первом создании тома `db/init/000_roles.sh` создаёт роль `orta_app` и базу `orta_test`.
-
-Обычный запуск (рабочая база `orta_gateway`), без admin-секретов:
+Пароли владельцев и токены согласий печатает `python -m app.seed` и пишет в `.seed_secrets.env` (в git не попадает). Повторный засев рабочей базы — только явно, в этой же административной сессии. `--reset` требует `APP_ENV` `dev` или `test`; префикс задаёт его только этому процессу:
 
 ```bash
+APP_ENV=dev RESET_ALLOWED_DBS=orta_gateway python -m app.seed --reset
+```
+
+По умолчанию `--reset` разрешён для `orta_test`.
+
+Повторный прогон, когда файлы и база уже есть: `init_env.sh` пишет «уже существуют» и ничего не меняет; `docker compose ... up -d --wait db` оставляет контейнер запущенным; `python -m scripts.migrate` печатает `already applied` и `nothing to apply`; `python -m app.seed` без `--reset` завершается с кодом 2 и текстом `database is not empty`, данные не трогает.
+
+### Сессия 2. Приложение: чистый терминал без `.env.admin`
+
+Новое окно. Не выполняйте `source .env.admin` и не продолжайте сессию 1.
+
+```bash
+cd orta-context-gateway
+source .venv/bin/activate
 set -a; source .env; set +a
 uvicorn app.main:app --host 127.0.0.1 --port 8000 --no-access-log
 ```
@@ -62,16 +90,7 @@ uvicorn app.main:app --host 127.0.0.1 --port 8000 --no-access-log
 - Swagger: `http://127.0.0.1:8000/docs`
 - проверка: `curl -s http://127.0.0.1:8000/api/health` → `{"status":"ok","db":"ok"}`
 
-Пароли владельцев и токены согласий печатает `python -m app.seed` и пишет в `.seed_secrets.env` (в git не попадает). Повторный засев рабочей базы — только явно:
-
-```bash
-set -a; source .env.admin; set +a
-RESET_ALLOWED_DBS=orta_gateway python -m app.seed --reset
-```
-
-По умолчанию `--reset` разрешён для `orta_test`.
-
-Ручной запуск с fault injection на учебной базе:
+Ручной запуск с fault injection на учебной базе. Скрипт сам снимает admin-переменные, поэтому его можно вызвать и после `source .env.admin`:
 
 ```bash
 ./scripts/run_app_test.sh
@@ -79,14 +98,58 @@ RESET_ALLOWED_DBS=orta_gateway python -m app.seed --reset
 
 Это `APP_ENV=test`, `ENABLE_TEST_FAULT_INJECTION=true` и `DATABASE_URL` базы `orta_test`.
 
-## Тесты
+### Одна сессия: административные команды в подоболочке
 
-Предусловие: контейнер базы запущен. Фикстуры читают `.env` и `.env.admin`, сами накатывают миграции и seed в `orta_test` и поднимают uvicorn уже без admin-переменных.
+Если отдельное окно неудобно, экспорт `.env.admin` держите внутри `( ... )`. После закрывающей скобки родительская оболочка этих переменных не видит, и в ней же стартует FastAPI.
 
 ```bash
-docker compose --env-file .env.admin up -d db
-set -a; source .env; source .env.admin; set +a
+cd orta-context-gateway
+source .venv/bin/activate
+(
+  set -a
+  source .env.admin
+  set +a
+  docker compose --env-file .env.admin up -d --wait db
+  python -m scripts.migrate
+  python -m app.seed
+)
+set -a; source .env; set +a
+uvicorn app.main:app --host 127.0.0.1 --port 8000 --no-access-log
+```
+
+Повторный засев в той же оболочке — тоже в подоболочке:
+
+```bash
+(
+  set -a
+  source .env.admin
+  set +a
+  APP_ENV=dev RESET_ALLOWED_DBS=orta_gateway python -m app.seed --reset
+)
+```
+
+## Тесты
+
+Предусловие: контейнер базы запущен (`docker compose --env-file .env.admin up -d --wait db` из административной сессии). Фикстуры сами читают `.env` и `.env.admin` внутри процесса pytest, накатывают миграции и seed в `orta_test` и поднимают uvicorn уже без admin-переменных. В оболочку эти файлы экспортировать не нужно: иначе следующий FastAPI в том же терминале унаследует секреты администратора.
+
+Чистый терминал (новое окно или сессия приложения):
+
+```bash
+cd orta-context-gateway
+source .venv/bin/activate
 pytest -v -rs tests/
+```
+
+Если переменные нужно подставить явно, только подоболочка:
+
+```bash
+(
+  set -a
+  source .env
+  source .env.admin
+  set +a
+  pytest -v -rs tests/
+)
 ```
 
 Ожидаемый итог: все тесты пройдены, `0 skipped`. Рабочая база `orta_gateway` автотестами не изменяется. В прогоне этой поставки: **79 passed, 0 skipped** (38–40 с), схема до миграции `004` включительно.
@@ -113,19 +176,38 @@ Fault injection в автотестах включают фикстуры. Вр�
 
 Учебный дамп без открытых паролей и токенов: `docs/evidence/sample_seed.dump`. Рядом лежит JSON-снимок `docs/evidence/sample_seed.snap.txt`. Рабочие файлы `backup/` в git не коммитятся.
 
+`backup.sh` и `restore.sh` сами читают `.env.admin` внутри скрипта и не оставляют эти переменные в родительской оболочке. Из неё после скриптов можно запускать FastAPI. Явный `source .env.admin` перед скриптами не нужен; если он нужен, держите его в подоболочке.
+
 ```bash
-docker compose up -d db
+docker compose --env-file .env.admin up -d --wait db
+./scripts/backup.sh orta_gateway backup/orta_gateway.dump
 ./scripts/restore.sh docs/evidence/sample_seed.dump orta_restore
 diff docs/evidence/sample_seed.snap.txt backup/snap_restore.txt && echo IDENTICAL
-docker compose exec -T db psql -U orta_admin -d orta_restore -Atc \
+docker compose --env-file .env.admin exec -T db psql -U orta_admin -d orta_restore -Atc \
   "SELECT (SELECT count(*) FROM users), (SELECT count(*) FROM claims), (SELECT count(*) FROM consents), (SELECT count(*) FROM audit_events), (SELECT count(*) FROM pg_trigger WHERE NOT tgisinternal)"
 ```
 
-Ожидаемые счётчики учебного дампа: 2 пользователя, 8 утверждений, 4 разрешения, 8 событий журнала, 6 триггеров. `diff` пустой: совпали данные, определения объектов, sequence и права `orta_app`.
-
-Проверка приложением на отдельном порту, не вместо рабочей базы:
+Явный экспорт только на время команд, без утечки в оболочку приложения:
 
 ```bash
+(
+  set -a
+  source .env.admin
+  set +a
+  ./scripts/backup.sh orta_gateway backup/orta_gateway.dump
+  ./scripts/restore.sh docs/evidence/sample_seed.dump orta_restore
+)
+```
+
+Повторный `restore.sh` в `orta_restore` допустим: скрипт снимает чужие сессии и создаёт базу заново. Повторный `backup.sh` перезаписывает дамп и `backup/snap_before_dump.txt`.
+
+Ожидаемые счётчики учебного дампа: 2 пользователя, 8 утверждений, 4 разрешения, 8 событий журнала, 6 триггеров. `diff` пустой: совпали данные, определения объектов, sequence и права `orta_app`.
+
+Проверка приложением — в чистой сессии (сессия 2), не в оболочке, где экспортирован `.env.admin`. Порт 8001, не вместо рабочей базы:
+
+```bash
+cd orta-context-gateway
+source .venv/bin/activate
 set -a; source .env; set +a
 DATABASE_URL="${TEST_DATABASE_URL%/*}/orta_restore" APP_ENV=test \
   uvicorn app.main:app --host 127.0.0.1 --port 8001 --no-access-log
