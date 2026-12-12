@@ -3,6 +3,7 @@ from uuid import UUID
 from fastapi import APIRouter, Query, Request
 from fastapi.responses import JSONResponse
 
+from app.api_docs import owner_errors
 from app.auth import CurrentUser
 from app.config import settings
 from app.errors import AppError
@@ -13,6 +14,7 @@ from app.schemas import (
     ConsentDetail,
     ConsentStatusFilter,
     ConsentSummary,
+    ErrorResponse,
     PreviewResponse,
     RevokeRequest,
     RevokeResult,
@@ -47,22 +49,32 @@ def _fault(request: Request) -> tuple[str | None, int]:
     return fault, delay
 
 
-@router.get("/api/consents", response_model=list[ConsentSummary])
+@router.get("/api/consents", response_model=list[ConsentSummary], responses=owner_errors(401, 422))
 def list_consents(user: CurrentUser, status: ConsentStatusFilter = Query(default="all")):
     return consent_service.list_consents(user["id"], status)
 
 
-@router.post("/api/consents", response_model=ConsentCreated, status_code=201)
+@router.post(
+    "/api/consents",
+    response_model=ConsentCreated,
+    status_code=201,
+    responses=owner_errors(401, 404, 409, 422),
+)
 def create_consent(body: ConsentCreate, user: CurrentUser):
     return consent_service.grant_consent(user["id"], body)
 
 
-@router.get("/api/consents/{consent_id}", response_model=ConsentDetail)
+@router.get("/api/consents/{consent_id}", response_model=ConsentDetail, responses=owner_errors(401, 404))
 def get_consent(consent_id: UUID, user: CurrentUser):
     return consent_service.get_consent(user["id"], consent_id)
 
 
-@router.patch("/api/consents/{consent_id}")
+@router.patch(
+    "/api/consents/{consent_id}",
+    status_code=405,
+    response_model=ErrorResponse,
+    responses=owner_errors(405),
+)
 def patch_consent(consent_id: UUID):
     return JSONResponse(
         status_code=405,
@@ -76,19 +88,31 @@ def patch_consent(consent_id: UUID):
     )
 
 
-@router.post("/api/consents/{consent_id}/revoke", response_model=RevokeResult)
+@router.post(
+    "/api/consents/{consent_id}/revoke",
+    response_model=RevokeResult,
+    responses=owner_errors(401, 404, 409, 422, 500),
+)
 def revoke_consent(consent_id: UUID, request: Request, user: CurrentUser, body: RevokeRequest | None = None):
     fault, delay = _fault(request)
     reason = body.reason if body is not None else None
     return revoke_service.revoke_consent(consent_id, user["id"], reason, fault=fault, delay_ms=delay)
 
 
-@router.get("/api/consents/{consent_id}/projection-preview", response_model=PreviewResponse)
+@router.get(
+    "/api/consents/{consent_id}/projection-preview",
+    response_model=PreviewResponse,
+    responses=owner_errors(401, 404),
+)
 def projection_preview(consent_id: UUID, user: CurrentUser):
     return projection_service.preview_projection(user["id"], consent_id)
 
 
-@router.get("/api/consents/{consent_id}/audit", response_model=list[AuditEventOut])
+@router.get(
+    "/api/consents/{consent_id}/audit",
+    response_model=list[AuditEventOut],
+    responses=owner_errors(401, 404, 422),
+)
 def consent_audit(
     consent_id: UUID,
     user: CurrentUser,

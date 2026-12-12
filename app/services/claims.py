@@ -27,14 +27,21 @@ def _attach_active(conn, owner_id: UUID, rows: list[dict]) -> list[dict]:
         SELECT cc.claim_id,
                c.id AS consent_id,
                c.recipient_name,
+               c.recipient_role,
                c.purpose,
                c.expires_at
           FROM consent_claims cc
           JOIN consents c ON c.id = cc.consent_id AND c.owner_id = cc.owner_id
+          JOIN claims src ON src.id = cc.claim_id AND src.owner_id = cc.owner_id
          WHERE cc.claim_id = ANY(%s::uuid[])
            AND c.owner_id = %s
+           AND src.status = 'active'
            AND c.status = 'active'
            AND c.expires_at > clock_timestamp()
+           AND EXISTS (
+               SELECT 1 FROM audit_events g
+                WHERE g.consent_id = c.id AND g.event_type = 'granted'
+           )
          ORDER BY c.created_at DESC, c.id DESC
         """,
         ([claim["id"] for claim in claims], owner_id),
@@ -45,6 +52,7 @@ def _attach_active(conn, owner_id: UUID, rows: list[dict]) -> list[dict]:
             {
                 "id": item["consent_id"],
                 "recipient_label": item["recipient_name"],
+                "recipient_role": item["recipient_role"],
                 "purpose": item["purpose"],
                 "expires_at": item["expires_at"],
                 "status": "active",
@@ -201,13 +209,18 @@ def consents_for_claim(owner_id: UUID, claim_id: UUID) -> list[dict]:
             """
             SELECT c.id,
                    c.recipient_name,
+                   c.recipient_role,
                    c.purpose,
                    c.expires_at,
                    CASE
                        WHEN c.status = 'revoked' THEN 'revoked'
                        WHEN c.expires_at <= clock_timestamp() THEN 'expired'
                        ELSE 'active'
-                   END AS status
+                   END AS status,
+                   EXISTS (
+                       SELECT 1 FROM audit_events g
+                        WHERE g.consent_id = c.id AND g.event_type = 'granted'
+                   ) AS granted
               FROM consents c
               JOIN consent_claims cc ON cc.consent_id = c.id AND cc.owner_id = c.owner_id
              WHERE cc.claim_id = %s
@@ -220,9 +233,11 @@ def consents_for_claim(owner_id: UUID, claim_id: UUID) -> list[dict]:
         {
             "id": row["id"],
             "recipient_label": row["recipient_name"],
+            "recipient_role": row["recipient_role"],
             "purpose": row["purpose"],
             "expires_at": row["expires_at"],
             "status": row["status"],
+            "granted": row["granted"],
         }
         for row in rows
     ]

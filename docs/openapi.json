@@ -3,7 +3,7 @@
   "info": {
     "title": "ORTA Context Gateway",
     "summary": "Consent-gated context projection",
-    "description": "Учебный API ORTA Context Gateway (ТЗ v1.2.1). Владелец управляет утверждениями и разрешениями по JWT. Получатель читает проекцию по одноразовому токену согласия в заголовке Authorization. Поле consent_token возвращается только в ответе POST /api/consents.",
+    "description": "Учебный API ORTA Context Gateway (ТЗ v1.2.1). Владелец управляет утверждениями и разрешениями по JWT. Получатель читает проекцию по токену согласия в заголовке Authorization. Токен показывается владельцу один раз и допускает повторные чтения, пока разрешение действует. Поле consent_token возвращается только в ответе POST /api/consents.",
     "version": "1.2.1"
   },
   "paths": {
@@ -35,12 +35,22 @@
               }
             }
           },
-          "422": {
-            "description": "Validation Error",
+          "401": {
+            "description": "Нет или неверный JWT владельца",
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Ошибка валидации",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
                 }
               }
             }
@@ -62,6 +72,16 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/UserPublic"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Нет или неверный JWT владельца",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
                 }
               }
             }
@@ -118,12 +138,22 @@
               }
             }
           },
-          "422": {
-            "description": "Validation Error",
+          "401": {
+            "description": "Нет или неверный JWT владельца",
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Ошибка валидации",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
                 }
               }
             }
@@ -162,12 +192,22 @@
               }
             }
           },
-          "422": {
-            "description": "Validation Error",
+          "401": {
+            "description": "Нет или неверный JWT владельца",
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Ошибка валидации",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
                 }
               }
             }
@@ -207,9 +247,29 @@
                 "schema": {
                   "type": "array",
                   "items": {
-                    "$ref": "#/components/schemas/ConsentLink"
+                    "$ref": "#/components/schemas/ClaimConsentLink"
                   },
                   "title": "Response Claim Consents Api Claims  Claim Id  Consents Get"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Нет или неверный JWT владельца",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Объект не найден или принадлежит другому владельцу",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
                 }
               }
             }
@@ -258,6 +318,26 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/ClaimOut"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Нет или неверный JWT владельца",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Объект не найден или принадлежит другому владельцу",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
                 }
               }
             }
@@ -318,12 +398,42 @@
               }
             }
           },
-          "422": {
-            "description": "Validation Error",
+          "401": {
+            "description": "Нет или неверный JWT владельца",
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Объект не найден или принадлежит другому владельцу",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Конфликт состояния",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Ошибка валидации",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
                 }
               }
             }
@@ -362,6 +472,36 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/ClaimOut"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Нет или неверный JWT владельца",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Объект не найден или принадлежит другому владельцу",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Конфликт состояния",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
                 }
               }
             }
@@ -423,12 +563,22 @@
               }
             }
           },
-          "422": {
-            "description": "Validation Error",
+          "401": {
+            "description": "Нет или неверный JWT владельца",
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Ошибка валидации",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
                 }
               }
             }
@@ -467,12 +617,42 @@
               }
             }
           },
-          "422": {
-            "description": "Validation Error",
+          "401": {
+            "description": "Нет или неверный JWT владельца",
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Объект не найден или принадлежит другому владельцу",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Конфликт состояния",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Ошибка валидации",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
                 }
               }
             }
@@ -515,6 +695,26 @@
               }
             }
           },
+          "401": {
+            "description": "Нет или неверный JWT владельца",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Объект не найден или принадлежит другому владельцу",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
           "422": {
             "description": "Validation Error",
             "content": {
@@ -546,11 +746,13 @@
           }
         ],
         "responses": {
-          "200": {
-            "description": "Successful Response",
+          "405": {
+            "description": "Метод не поддерживается",
             "content": {
               "application/json": {
-                "schema": {}
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
               }
             }
           },
@@ -619,12 +821,52 @@
               }
             }
           },
-          "422": {
-            "description": "Validation Error",
+          "401": {
+            "description": "Нет или неверный JWT владельца",
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Объект не найден или принадлежит другому владельцу",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Конфликт состояния",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Ошибка валидации",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Внутренняя ошибка, состояние базы не изменено",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
                 }
               }
             }
@@ -663,6 +905,26 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/PreviewResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Нет или неверный JWT владельца",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Объект не найден или принадлежит другому владельцу",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
                 }
               }
             }
@@ -731,12 +993,32 @@
               }
             }
           },
-          "422": {
-            "description": "Validation Error",
+          "401": {
+            "description": "Нет или неверный JWT владельца",
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Объект не найден или принадлежит другому владельцу",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Ошибка валидации",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
                 }
               }
             }
@@ -753,14 +1035,41 @@
         "operationId": "projection_api_projection_get",
         "responses": {
           "200": {
-            "description": "Successful Response",
+            "description": "Проекция. Токен можно использовать повторно, пока разрешение действует.",
             "content": {
               "application/json": {
-                "schema": {}
+                "schema": {
+                  "$ref": "#/components/schemas/ProjectionOk"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "invalid_token",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProjectionDenied"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "permission_revoked, permission_expired или permission_not_granted",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProjectionDenied"
+                }
               }
             }
           }
-        }
+        },
+        "security": [
+          {
+            "ConsentToken": []
+          }
+        ]
       }
     },
     "/api/audit": {
@@ -854,12 +1163,22 @@
               }
             }
           },
-          "422": {
-            "description": "Validation Error",
+          "401": {
+            "description": "Нет или неверный JWT владельца",
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Ошибка валидации",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
                 }
               }
             }
@@ -970,6 +1289,52 @@
           "created_at"
         ],
         "title": "AuditEventOut"
+      },
+      "ClaimConsentLink": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Id"
+          },
+          "recipient_label": {
+            "type": "string",
+            "title": "Recipient Label"
+          },
+          "recipient_role": {
+            "type": "string",
+            "title": "Recipient Role"
+          },
+          "purpose": {
+            "type": "string",
+            "title": "Purpose"
+          },
+          "expires_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Expires At"
+          },
+          "status": {
+            "type": "string",
+            "title": "Status"
+          },
+          "granted": {
+            "type": "boolean",
+            "title": "Granted"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "recipient_label",
+          "recipient_role",
+          "purpose",
+          "expires_at",
+          "status",
+          "granted"
+        ],
+        "title": "ClaimConsentLink",
+        "description": "Historical link from a claim to a consent, including incomplete grants."
       },
       "ClaimCreate": {
         "properties": {
@@ -1408,6 +1773,10 @@
             "type": "string",
             "title": "Recipient Label"
           },
+          "recipient_role": {
+            "type": "string",
+            "title": "Recipient Role"
+          },
           "purpose": {
             "type": "string",
             "title": "Purpose"
@@ -1426,12 +1795,13 @@
         "required": [
           "id",
           "recipient_label",
+          "recipient_role",
           "purpose",
           "expires_at",
           "status"
         ],
         "title": "ConsentLink",
-        "description": "Lightweight consent summary used for claim → consent navigation.\n\n``recipient_label`` is the recipient name. ``status`` is the effective status\n(``active``, ``expired`` or ``revoked``). Summaries embedded in a claim are\nonly currently active consents, so their status is ``active``."
+        "description": "Lightweight consent summary used for claim → consent navigation.\n\n``recipient_label`` is the recipient name. ``status`` is the effective status\n(``active``, ``expired`` or ``revoked``). Summaries embedded in a claim are\nonly consents that currently disclose that active claim, so their status is ``active``."
       },
       "ConsentSummary": {
         "properties": {
@@ -1513,6 +1883,41 @@
           "revoked_at"
         ],
         "title": "ConsentSummary"
+      },
+      "ErrorBody": {
+        "properties": {
+          "code": {
+            "type": "string",
+            "title": "Code"
+          },
+          "message": {
+            "type": "string",
+            "title": "Message"
+          },
+          "details": {
+            "additionalProperties": true,
+            "type": "object",
+            "title": "Details"
+          }
+        },
+        "type": "object",
+        "required": [
+          "code",
+          "message"
+        ],
+        "title": "ErrorBody"
+      },
+      "ErrorResponse": {
+        "properties": {
+          "error": {
+            "$ref": "#/components/schemas/ErrorBody"
+          }
+        },
+        "type": "object",
+        "required": [
+          "error"
+        ],
+        "title": "ErrorResponse"
       },
       "HTTPValidationError": {
         "properties": {
@@ -1637,6 +2042,125 @@
         ],
         "title": "PreviewResponse"
       },
+      "ProjectionConsent": {
+        "properties": {
+          "recipient_name": {
+            "type": "string",
+            "title": "Recipient Name"
+          },
+          "recipient_role": {
+            "type": "string",
+            "title": "Recipient Role"
+          },
+          "purpose": {
+            "type": "string",
+            "title": "Purpose"
+          },
+          "expires_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Expires At"
+          }
+        },
+        "type": "object",
+        "required": [
+          "recipient_name",
+          "recipient_role",
+          "purpose",
+          "expires_at"
+        ],
+        "title": "ProjectionConsent"
+      },
+      "ProjectionDenied": {
+        "properties": {
+          "status": {
+            "type": "string",
+            "enum": [
+              "invalid_token",
+              "permission_revoked",
+              "permission_expired",
+              "permission_not_granted"
+            ],
+            "title": "Status"
+          },
+          "records": {
+            "items": {
+              "$ref": "#/components/schemas/ProjectionRecord"
+            },
+            "type": "array",
+            "title": "Records"
+          }
+        },
+        "type": "object",
+        "required": [
+          "status"
+        ],
+        "title": "ProjectionDenied"
+      },
+      "ProjectionOk": {
+        "properties": {
+          "schema": {
+            "type": "string",
+            "title": "Schema"
+          },
+          "status": {
+            "type": "string",
+            "const": "ok",
+            "title": "Status"
+          },
+          "consent": {
+            "$ref": "#/components/schemas/ProjectionConsent"
+          },
+          "records": {
+            "items": {
+              "$ref": "#/components/schemas/ProjectionRecord"
+            },
+            "type": "array",
+            "title": "Records"
+          },
+          "boundaries": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Boundaries"
+          }
+        },
+        "type": "object",
+        "required": [
+          "schema",
+          "status",
+          "consent",
+          "records",
+          "boundaries"
+        ],
+        "title": "ProjectionOk",
+        "description": "Successful recipient read. The consent token may be presented again while the consent is active."
+      },
+      "ProjectionRecord": {
+        "properties": {
+          "claim_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Claim Id"
+          },
+          "category": {
+            "type": "string",
+            "title": "Category"
+          },
+          "text": {
+            "type": "string",
+            "title": "Text"
+          }
+        },
+        "type": "object",
+        "required": [
+          "claim_id",
+          "category",
+          "text"
+        ],
+        "title": "ProjectionRecord"
+      },
       "RevokeRequest": {
         "properties": {
           "reason": {
@@ -1752,6 +2276,10 @@
     },
     "securitySchemes": {
       "OwnerJWT": {
+        "type": "http",
+        "scheme": "bearer"
+      },
+      "ConsentToken": {
         "type": "http",
         "scheme": "bearer"
       }

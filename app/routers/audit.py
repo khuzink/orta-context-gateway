@@ -2,6 +2,7 @@ from uuid import UUID
 
 from fastapi import APIRouter, Query
 
+from app.api_docs import owner_errors
 from app.auth import CurrentUser
 from app.schemas import AuditEventOut, EventType
 from app.services import audit as audit_service
@@ -9,7 +10,7 @@ from app.services import audit as audit_service
 router = APIRouter(tags=["audit"])
 
 
-@router.get("/api/audit", response_model=list[AuditEventOut])
+@router.get("/api/audit", response_model=list[AuditEventOut], responses=owner_errors(401, 422))
 def owner_audit(
     user: CurrentUser,
     consent_id: UUID | None = None,

@@ -49,14 +49,21 @@ class ConsentLink(BaseModel):
 
     ``recipient_label`` is the recipient name. ``status`` is the effective status
     (``active``, ``expired`` or ``revoked``). Summaries embedded in a claim are
-    only currently active consents, so their status is ``active``.
+    only consents that currently disclose that active claim, so their status is ``active``.
     """
 
     id: UUID
     recipient_label: str
+    recipient_role: str
     purpose: str
     expires_at: datetime
     status: str
+
+
+class ClaimConsentLink(ConsentLink):
+    """Historical link from a claim to a consent, including incomplete grants."""
+
+    granted: bool
 
 
 class ClaimOut(BaseModel):
@@ -228,3 +235,36 @@ class PreviewResponse(BaseModel):
     active: bool
     deny_reason: str | None
     claims: list[PreviewClaim]
+
+
+class ErrorBody(BaseModel):
+    code: str
+    message: str
+    details: dict = Field(default_factory=dict)
+
+
+class ErrorResponse(BaseModel):
+    error: ErrorBody
+
+
+class ProjectionConsent(BaseModel):
+    recipient_name: str
+    recipient_role: str
+    purpose: str
+    expires_at: datetime
+
+
+class ProjectionOk(BaseModel):
+    """Successful recipient read. The consent token may be presented again while the consent is active."""
+
+    model_config = ConfigDict(populate_by_name=True)
+    schema_name: str = Field(alias="schema", serialization_alias="schema")
+    status: Literal["ok"]
+    consent: ProjectionConsent
+    records: list[ProjectionRecord]
+    boundaries: list[str]
+
+
+class ProjectionDenied(BaseModel):
+    status: Literal["invalid_token", "permission_revoked", "permission_expired", "permission_not_granted"]
+    records: list[ProjectionRecord] = Field(default_factory=list)
