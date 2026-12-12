@@ -1,0 +1,37 @@
+name: tests
+
+on:
+  push:
+  pull_request:
+
+jobs:
+  pytest:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Install Python dependencies
+        run: |
+          python -m venv .venv
+          .venv/bin/pip install -r requirements.txt
+      - name: Start PostgreSQL 16
+        run: |
+          ./scripts/init_env.sh
+          docker compose --env-file .env.admin up -d db
+          for _ in $(seq 1 40); do
+            if docker compose --env-file .env.admin exec -T db pg_isready -U orta_admin -d orta_gateway; then
+              exit 0
+            fi
+            sleep 2
+          done
+          docker compose --env-file .env.admin logs db
+          exit 1
+      - name: Run tests
+        run: |
+          set -a
+          source .env
+          source .env.admin
+          set +a
+          .venv/bin/python -m pytest -v -rs tests/
