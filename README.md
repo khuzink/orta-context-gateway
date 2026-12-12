@@ -2,7 +2,7 @@
 
 Учебное веб-приложение: владелец ведёт короткую Personal Model, выдаёт разрешение конкретному получателю и может его отозвать. Получатель по одноразовому токену видит только согласованную проекцию. Спецификация — ТЗ v1.2.1 (заморожена). Этот репозиторий содержит базу PostgreSQL 16, backend FastAPI и автотесты 1–8.
 
-Пользовательский интерфейс по п. 3.4 ТЗ **не входит в эту поставку**: экраны будут подключены после макетов. Сейчас доступны API, Swagger (`/docs`, со своим CSP), заготовки `/static/app.js` и `/static/app.css`, а также технические заглушки `/` и `/recipient.html`.
+Пользовательский интерфейс по п. 3.4 ТЗ **не входит в эту поставку**: экраны будут подключены после макетов. Сейчас доступны API, Swagger (`/docs`, со своим CSP; при `APP_ENV=prod` `/docs`, `/redoc` и `/openapi.json` выключены), заготовки `/static/app.js` и `/static/app.css`, а также технические заглушки `/` и `/recipient.html`.
 
 Токен согласия показывается один раз и затем читается получателем повторно, пока разрешение действует. Это не одноразовый пароль. Полный текст ТЗ: `docs/ORTA_Context_Gateway_TZ_v1.2.1.md`.
 
@@ -79,6 +79,29 @@ RESET_ALLOWED_DBS=orta_gateway python -m app.seed --reset
 
 Это `APP_ENV=test`, `ENABLE_TEST_FAULT_INJECTION=true` и `DATABASE_URL` базы `orta_test`.
 
+## Миграции
+
+Тот же `python -m scripts.migrate`, что в запуске с нуля (нужен `ADMIN_DATABASE_URL` из `.env.admin`). Раннер применяет `db/migrations/*.sql` по порядку и пишет версию в `schema_migrations`. Повторный запуск на уже обновлённой базе ничего не меняет и печатает все четыре версии:
+
+```text
+already applied 001
+already applied 002
+already applied 003
+already applied 004
+nothing to apply
+```
+
+Первый запуск вместо `already applied` печатает `applying 001 (001_init.sql)` … `applying 004 (004_tighten_audit_details_checks.sql)`.
+
+| Версия | Файл | Зачем |
+| --- | --- | --- |
+| `001` | `001_init.sql` | Таблицы, инварианты, триггеры, права `orta_app` |
+| `002` | `002_add_revoke_reason.sql` | Колонка `consents.revoke_reason` без переписывания старых строк |
+| `003` | `003_audit_details_by_event.sql` | Отдельный `CHECK` на `audit_events.details` для каждого `event_type` (**E-22**) |
+| `004` | `004_tighten_audit_details_checks.sql` | Те же проверки без лазейки трёхзначной логики SQL: `UNKNOWN` / JSON `NULL` больше не проходят `CHECK` (**E-23**) |
+
+`003` нужен, потому что общий белый список ключей не отличает `granted` от `revoked`. После него пустой `details` у повторного `revoked` отвергает `audit_details_revoked_chk` раньше уникального индекса; подробности в **E-22**. `004` нужен, потому что в `003` сравнение с SQL `NULL` даёт `UNKNOWN`, а `CHECK` считает `UNKNOWN` успехом. Подробности в **E-23** (`docs/SPEC_ERRATA.md`) и в `docs/DB_SCHEMA.md`. Файлы `001`–`004` не переписываются.
+
 ## Тесты
 
 Предусловие: контейнер базы запущен. Фикстуры читают `.env` и `.env.admin`, сами накатывают миграции и seed в `orta_test` и поднимают uvicorn уже без admin-переменных.
@@ -89,7 +112,7 @@ set -a; source .env; source .env.admin; set +a
 pytest -v -rs tests/
 ```
 
-Ожидаемый итог: все тесты пройдены, `0 skipped`. Рабочая база `orta_gateway` автотестами не изменяется. В прогоне этой поставки: **79 passed, 0 skipped** (38–40 с), схема до миграции `004` включительно.
+Ожидаемый итог: все тесты пройдены, `0 skipped`. Рабочая база `orta_gateway` автотестами не изменяется. В прогоне этой поставки: **84 passed, 0 skipped, 0 failed** (40.36 с), схема до миграции `004` включительно. Журнал: `docs/evidence/pytest_all.txt`.
 
 Fault injection в автотестах включают фикстуры. Вручную он допустим только при `APP_ENV` `dev` или `test`. При `APP_ENV=prod` процесс с `ENABLE_TEST_FAULT_INJECTION=true` не стартует. Заголовок `X-Simulate-Delay-Ms` больше `MAX_TEST_DELAY_MS` (не выше 5000) даёт `422 delay_too_large`.
 

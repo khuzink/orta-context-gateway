@@ -2,7 +2,7 @@
 
 Реализация фаз 1–2 ТЗ v1.2.1: база, FastAPI, тесты 1–8 и документация. Интерфейс по п. 3.4 не делался.
 
-Итоговый прогон, который лёг в `docs/evidence/pytest_all.txt`: **72 passed, 0 skipped, 0 failed**, около 31 с, PostgreSQL 16, база `orta_test`.
+Итоговый прогон, который лёг в `docs/evidence/pytest_all.txt`: **84 passed, 0 skipped, 0 failed** (40.36 с), PostgreSQL 16, база `orta_test`.
 
 ## Этап 1. Каркас, Docker, схема, роли, миграции, снимки, seed
 
@@ -49,7 +49,7 @@
 - `scripts/backup.sh`, `scripts/restore.sh`
 - `db/perf/generate_load.sql`, `db/perf/explain_audit_feed.sql`, планы в `docs/evidence/`
 
-Проверка: `pytest -v -rs tests/` → 72 passed, 0 skipped. В том числе оба порядка Grant↔Edit и Read↔Revoke, граница `expires_at`, роль `orta_app` (`42501`), миграция v1→v2 с пустым diff снимка v1, backup/restore с побайтовым совпадением 16 ключей снимка v2.
+Проверка: `pytest -v -rs tests/` → 84 passed, 0 skipped, 0 failed (40.36 с). В том числе оба порядка Grant↔Edit и Read↔Revoke, граница `expires_at`, роль `orta_app` (`42501`), миграция v1→v2 с пустым diff снимка v1, backup/restore с побайтовым совпадением 16 ключей снимка v2.
 
 Дефекты:
 
@@ -95,7 +95,7 @@ GREEN после правки: тот же тест получает `403 permis
 
 ### R-05. CHECK по типу события
 
-Миграция `003_audit_details_by_event.sql`: у `granted` и `read_allowed` обязателен только `claim_count`; у `read_denied` только `reason`; у `revoked` обязательны `has_reason` и `via`. Негативные вставки покрыты `test_audit_details_shape_by_event_type`.
+Миграция `003_audit_details_by_event.sql` добавляет отдельный `CHECK` на `audit_events.details` для каждого `event_type`: у `granted` и `read_allowed` обязателен только `claim_count`; у `read_denied` только `reason`; у `revoked` обязательны `has_reason` и `via`. Без этого вторая вставка `revoked` с пустым `{}` не доходила бы до уникального индекса: её отвергает `audit_details_revoked_chk` раньше `uq_audit_single_revoke`. Это **E-22** в `docs/SPEC_ERRATA.md`. Негативные вставки покрыты `test_audit_details_shape_by_event_type`. Автотест шага 23 передаёт допустимый `details`, чтобы снова увидеть `23505`.
 
 ### Дополнительно
 
@@ -109,7 +109,7 @@ GREEN после правки: тот же тест получает `403 permis
 - CI: `.github/workflows/ci.yml`.
 - В текстах API токен — однократный показ, не одноразовое использование.
 
-Итог после этих правок: **79 passed, 0 skipped, 0 failed** (`docs/evidence/pytest_all.txt`).
+Итог после этих правок, уже вместе с укреплением контракта ошибок: **84 passed, 0 skipped, 0 failed** (40.36 с, `docs/evidence/pytest_all.txt`).
 
 ## Дожим R-02 и R-05
 
@@ -119,4 +119,17 @@ GREEN после правки: тот же тест получает `403 permis
 
 ### R-05. Миграция 004
 
-`001`–`003` не менялись. `004_tighten_audit_details_checks.sql` пересоздаёт четыре CHECK так, чтобы JSON `null` и отсутствующий ключ давали FALSE, а не UNKNOWN. `granted.claim_count` — целое `1..20`. `read_allowed.claim_count` — целое `0..20` и не JSON `null`. `read_denied.reason` — строка из белого списка. `revoked.has_reason` — boolean, `revoked.via` — строка `api`. Учебный дамп снят заново уже с этой схемой.
+`001`–`003` не менялись. `004_tighten_audit_details_checks.sql` пересоздаёт четыре CHECK из `003`. Причина — трёхзначная логика SQL: `jsonb_typeof(NULL)` и `NULL IN (...)` дают `UNKNOWN`, а `CHECK` пропускает `UNKNOWN`, поэтому JSON `null` и отсутствующий ключ в `003` считались успехом. Это **E-23** в `docs/SPEC_ERRATA.md`. `004` требует `IS NOT DISTINCT FROM` и `COALESCE(..., false)`, чтобы те же значения были `FALSE`. `granted.claim_count` — целое `1..20`. `read_allowed.claim_count` — целое `0..20` и не JSON `null`. `read_denied.reason` — строка из белого списка. `revoked.has_reason` — boolean, `revoked.via` — строка `api`. Учебный дамп снят заново уже с этой схемой.
+
+## Контракт ошибок, заголовки и документация
+
+Файлы миграций `001`–`004` не менялись. Интерфейс по п. 3.4 не добавлялся. Защита R-02 (процесс API без секретов администратора) не ослаблялась.
+
+- Необработанный `500` несёт тот же словарь заголовков, что и `SecurityHeadersMiddleware`: `Content-Security-Policy`, `X-Content-Type-Options: nosniff`, `Cache-Control: no-store`, `Referrer-Policy: no-referrer`. `ServerErrorMiddleware` стоит снаружи, поэтому заголовки записаны и на сам `JSONResponse`.
+- `HTTPException` отдаёт `{"error":{"code","message","details":{}}}`. `404` — `not_found`, `405` — `method_not_allowed`, прочие статусы сохраняются. `PATCH /api/consents/{id}` принимает любую строку, поэтому `not-a-uuid` — это `405`, а не `422`.
+- При `APP_ENV=prod` у `FastAPI` выключены `docs_url`, `redoc_url` и `openapi_url`. `scripts/export_openapi.py` по-прежнему пишет схему вызовом `app.openapi()`, без HTTP.
+- `jwt.decode` требует утверждения `exp` и `sub`. Подписанный токен без `exp` — `401`.
+- `test_fail_closed_not_granted` явно проверяет вставку от `orta_admin` без `granted`, ответ `403 permission_not_granted`, пустой `records` и `read_denied` с `reason: "not_granted"`. Это прикладной fail-closed, он описан в тесте 6 отчёта.
+- `003` и `004` описаны в `docs/DB_SCHEMA.md`, здесь и в разделе миграций `README.md`, со ссылками на **E-22** и **E-23**.
+
+Итог этого прогона: **84 passed, 0 skipped, 0 failed** (40.36 с), `docs/evidence/pytest_all.txt`.

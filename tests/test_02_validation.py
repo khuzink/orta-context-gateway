@@ -108,6 +108,25 @@ def test_consent_patch_is_not_allowed(api_a):
     assert response.status_code == 405 and response.json()["error"]["code"] == "method_not_allowed"
 
 
+def test_patch_consent_non_uuid_is_method_not_allowed(api_a):
+    response = api_a.patch("/api/consents/not-a-uuid", json={"purpose": "другая цель"})
+    assert response.status_code == 405
+    body = response.json()["error"]
+    assert body["code"] == "method_not_allowed"
+    assert body["details"] == {}
+
+
+def test_unknown_path_is_not_found(base_url):
+    import httpx
+
+    response = httpx.get(base_url + "/api/nope", timeout=30)
+    assert response.status_code == 404
+    body = response.json()["error"]
+    assert body["code"] == "not_found"
+    assert body["message"] == "Не найдено"
+    assert body["details"] == {}
+
+
 def test_token_in_url_is_ignored(base_url):
     import httpx
 

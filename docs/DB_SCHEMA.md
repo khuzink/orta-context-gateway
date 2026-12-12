@@ -13,7 +13,7 @@ PostgreSQL 16. Владелец схемы — `orta_admin`. Приложени�
 | `consents` | Разрешение. В базе только `token_hash` (SHA-256, 64 hex). Открытого токена нет |
 | `consent_claims` | Состав разрешения. `owner_id` входит в оба составных внешних ключа |
 | `audit_events` | Журнал только на добавление. У получателя `actor_id` равен `NULL` |
-| `schema_migrations` | Применённые версии `001` и `002` |
+| `schema_migrations` | Применённые версии `001`, `002`, `003` и `004` |
 
 Связи: `claims.owner_id → users.id`, `consents.owner_id → users.id`, `audit_events.consent_id → consents.id`, плюс составные ключи `consent_claims (consent_id, owner_id) → consents (id, owner_id)` и `(claim_id, owner_id) → claims (id, owner_id)`. Строка состава не может связать разрешение и утверждение разных владельцев (`INV-01`).
 
@@ -57,6 +57,20 @@ PostgreSQL 16. Владелец схемы — `orta_admin`. Приложени�
 | `revoked` | `has_reason` — JSON-boolean, `via` — JSON-строка `api`; оба обязательны, JSON `null` запрещён |
 
 Текст причины отзыва в журнал не пишется.
+
+## Миграции `003` и `004`
+
+`001_init.sql` создаёт схему и общий белый список ключей `audit_events.details`. `002_add_revoke_reason.sql` добавляет только `consents.revoke_reason`. Состав `details` по типу события задают две следующие миграции. Файлы `001`–`004` после записи в репозиторий не редактируются: следующее изменение схемы — новый файл.
+
+`003_audit_details_by_event.sql` (см. **E-22** в `docs/SPEC_ERRATA.md`) добавляет отдельный `CHECK` на `audit_events.details` для каждого `event_type`:
+
+- `audit_details_granted_chk` и `audit_details_read_allowed_chk` — в объекте только `claim_count`;
+- `audit_details_read_denied_chk` — только `reason`;
+- `audit_details_revoked_chk` — только `has_reason` и `via`.
+
+Чужой ключ по-прежнему отвергает общий `audit_details_keys_chk`, чтобы PostgreSQL сообщал имя глобального ограничения, а не проверки типа события. Из-за `003` вторая вставка `revoked` с пустым `{}` больше не доходит до уникального индекса: сначала срабатывает `audit_details_revoked_chk` (**E-22**). Автотест шага 23 передаёт допустимый `{"has_reason":false,"via":"api"}`, и отказ снова `23505 uq_audit_single_revoke`.
+
+`004_tighten_audit_details_checks.sql` (см. **E-23**) заменяет эти четыре `CHECK` и не переписывает `001`–`003`. В `003` сравнение с SQL `NULL` даёт `UNKNOWN`, а `CHECK` считает `UNKNOWN` успехом. Поэтому JSON `null` (`{"reason": null}`, `{"via": null}`, `{"claim_count": null}`) и `granted` с `claim_count = 0` проходили. `004` строит условие так, чтобы отсутствие ключа и JSON `null` были именно `FALSE`: `IS NOT DISTINCT FROM` и `COALESCE(..., false)`. Для `granted` целое `claim_count` только `1..20`, для `read_allowed` — `0..20`, для `read_denied` — строка из белого списка, для `revoked` — boolean `has_reason` и строка `via = api`. Таблица выше описывает уже это, ужесточённое правило.
 
 ## Транзакция отзыва
 
