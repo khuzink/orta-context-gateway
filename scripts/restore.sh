@@ -3,6 +3,13 @@
 # Target must be on RESTORE_ALLOWED_DBS (default: orta_restore). orta_gateway and orta_test are never accepted.
 set -euo pipefail
 cd "$(dirname "$0")/.."
+# Compose interpolation stays inside this process. The parent shell is unchanged.
+if [[ -z "${POSTGRES_USER:-}" && -f .env.admin ]]; then
+  set -a
+  # shellcheck disable=SC1091
+  source .env.admin
+  set +a
+fi
 DUMP=${1:?usage: restore.sh ДАМП [БД]}; TARGET=${2:-orta_restore}
 if [[ ! "$TARGET" =~ ^[A-Za-z_][A-Za-z0-9_]*$ ]]; then
   echo "отказ: имя БД должно быть идентификатором"
