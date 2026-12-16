@@ -99,6 +99,8 @@ def live(browser, base, secrets, width, height, theme):
         expect(page.get_by_text("Личность не подтверждена", exact=True)).to_be_visible()
         click(page, "Мой контекст"); heading(page, "Мой контекст")
         screen(page, "A02", theme); reflow(page, width, height)
+        if width >= 768:
+            assert page.locator(".claims-list").bounding_box()["x"] < page.locator(".claims-controls").bounding_box()["x"]
         click(page, "Создать утверждение"); heading(page, "Создать утверждение")
         original = "Учебная проверка " + theme
         updated = original + " — редакция 2"
@@ -107,7 +109,7 @@ def live(browser, base, secrets, width, height, theme):
         screen(page, "A03-create", theme)
         click(page, "Сохранить"); heading(page, "Утверждение")
         expect(page.get_by_text(original, exact=True)).to_be_visible()
-        screen(page, "A03", theme)
+        screen(page, "A03", theme); reflow(page, width, height)
         claim_id = next(c["id"] for c in api.get("/api/claims").json() if c["text"] == original)
         click(page, "Редактировать")
         page.get_by_label("Текст утверждения").fill(updated)
@@ -149,7 +151,9 @@ def live(browser, base, secrets, width, height, theme):
         page.evaluate("scrollTo(0,0)")
         screen(page, "A07", theme); reflow(page,width,height)
         click(page, "Проверить состав"); heading(page, "Проверьте разрешение")
-        screen(page, "A08", theme)
+        screen(page, "A08", theme); reflow(page, width, height)
+        if width >= 768:
+            assert page.locator(".confirm-records").bounding_box()["x"] < page.locator(".confirm-conditions").bounding_box()["x"]
         assert api.patch("/api/claims/"+claim_id,json={"text":latest}).status_code == 200
         click(page, "Предоставить доступ"); heading(page, "Предоставить доступ")
         expect(page.get_by_role("alert")).to_contain_text("Состав изменился")
@@ -192,7 +196,9 @@ def live(browser, base, secrets, width, height, theme):
         heading(page,purpose); expect(page.locator(".token")).to_have_count(0)
         screen(page,"A10-composition",theme)
         click(page,"Предпросмотр"); heading(page,"Доступно сейчас · 1")
-        screen(page,"A10-preview",theme)
+        screen(page,"A10-preview",theme); reflow(page,width,height)
+        if width >= 768:
+            assert page.locator(".permission-content").bounding_box()["x"] < page.locator(".permission-conditions").bounding_box()["x"]
         assert [a["event_type"] for a in api.get("/api/consents/"+cid+"/audit").json()]==["granted"]
         print(f"PASS {theme}: A07–A10 stale revision (409), archive (404), token guard, preview without read",flush=True)
 

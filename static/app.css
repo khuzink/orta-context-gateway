@@ -153,3 +153,32 @@ dialog .stack{gap:14px}
  .builder-form .builder-actions .btn.primary{flex:2 1 0}
  .builder-form .builder-actions .btn.secondary{flex:1 1 0}
 }
+/* Desktop-specific information architecture follows the approved two-panel frames.
+   Mobile retains the original sequential document order. */
+.claims-layout,.confirmation-layout,.permission-detail-layout{display:grid;gap:12px;min-width:0}
+.claims-layout>* ,.confirmation-layout>* ,.permission-detail-layout>*{min-width:0}
+@media(min-width:768px){
+ .narrow-screen{max-width:680px;width:100%}
+ .claims-layout,.confirmation-layout,.permission-detail-layout{
+   grid-template-columns:minmax(0,1.9fr) minmax(0,1fr);
+   column-gap:24px;align-items:start
+ }
+ .claims-layout{grid-template-areas:"tabs controls" "list controls" "list create" "list .";grid-template-rows:auto auto auto 1fr}
+ .claims-tabs{grid-area:tabs}.claims-controls{grid-area:controls}.claims-create{grid-area:create}.claims-list{grid-area:list}
+ .claims-list .compact{grid-template-columns:minmax(0,1fr) minmax(110px,180px) auto;grid-template-areas:"category state action" "text state action";align-items:center;column-gap:16px}
+ .claims-list .compact>.accent{grid-area:category}.claims-list .compact>.claim-text{grid-area:text}.claims-list .compact>.small:not(.accent){grid-area:state}.claims-list .compact>.btn{grid-area:action}
+ .permissions-list .permission-card{grid-template-columns:minmax(0,1.5fr) minmax(0,.8fr) minmax(120px,.8fr);grid-template-areas:"name status action" "purpose expiry action";align-items:center;column-gap:16px}
+ .permissions-list .permission-card>.status{grid-area:status}.permissions-list .permission-card>h3{grid-area:name}.permissions-list .permission-card>p:not(.small){grid-area:purpose}.permissions-list .permission-card>.small{grid-area:expiry}.permissions-list .permission-card>.btn{grid-area:action}
+ .permission-toolbar{grid-template-columns:minmax(0,220px) minmax(0,1fr)}
+ .confirmation-layout{grid-template-areas:"records conditions" "records actions" "records .";grid-template-rows:auto auto 1fr}
+ .confirm-conditions{grid-area:conditions}.confirm-records{grid-area:records}.confirm-actions{grid-area:actions}
+ .permission-detail-layout{grid-template-areas:"content conditions" "content actions" "content .";grid-template-rows:auto auto 1fr}
+ .permission-conditions{grid-area:conditions}.permission-content{grid-area:content}.permission-actions{grid-area:actions}
+ .audit-card{grid-template-columns:minmax(0,1fr) auto;align-items:center}
+ .audit-card>h3{grid-column:1}.audit-card>.small:first-of-type{grid-column:2;grid-row:1;text-align:right}
+ .audit-card>.muted{grid-column:1}.audit-card>.btn{grid-column:2;grid-row:2 / span 2}
+}
+@media(min-width:768px) and (max-width:1023px){
+ .claims-list .compact{grid-template-columns:minmax(0,1fr) auto;grid-template-areas:"category action" "text action" "state action"}
+ .permissions-list .permission-card{grid-template-columns:minmax(0,1fr) minmax(0,1fr);grid-template-areas:"name status" "purpose expiry" "action action"}
+}

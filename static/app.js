@@ -117,7 +117,7 @@ function mutate({button,feedback,work,success,conflict,check='access',form,scree
  });
 }
 function permissionCard(c){
- return card(status(c.effective_status||c.status),h('h3',{},c.recipient_name+' · '+roleLabel(c.recipient_role)),h('p',{},c.purpose),small('До '+date(c.expires_at)),btn('Открыть разрешение',()=>navigate(fresh('permission',{id:c.id,tab:'composition'}))));
+ return h('section',{class:'card permission-card'},status(c.effective_status||c.status),h('h3',{},c.recipient_name+' · '+roleLabel(c.recipient_role)),h('p',{},c.purpose),small('До '+date(c.expires_at)),btn('Открыть разрешение',()=>navigate(fresh('permission',{id:c.id,tab:'composition'}))));
 }
 function claimCard(c){
  return h('article',{class:'card compact'},h('span',{class:'accent small'},(CATEGORIES[c.category]||c.category)+' · Редакция '+c.revision),h('p',{class:'claim-text'},c.text),small(c.status==='archived'?'В архиве':c.active_consent_count?'Действующих разрешений: '+c.active_consent_count:'Нет действующего доступа'),btn('Открыть',()=>navigate(fresh('claim',{id:c.id}))));
@@ -140,7 +140,7 @@ views.access=async r=>{
    list.replaceChildren(...(groups.length?groups.map(g=>card(h('h3',{},g.name),muted(roleLabel(g.role)+' · '+g.consents.filter(c=>c.effective_status==='active').length+' действующих разрешений'),btn('Открыть карточку',()=>navigate(fresh('recipient',{name:g.name,role:g.role}))))):[message('Получателей пока нет. Предоставьте доступ к контексту.')]));
   }else{
    const filter=select('status',[['all','Статус: все'],['active','Активно'],['expired','Срок истёк'],['revoked','Отозвано']],r.filter||'all');filter.className='control';
-   const results=h('div',{class:'stack'});
+   const results=h('div',{class:'stack permissions-list'});
    function apply(){r.filter=filter.value;const data=consents.filter(c=>filter.value==='all'||c.effective_status===filter.value);results.replaceChildren(...(data.length?data.map(permissionCard):[message('Нет разрешений с выбранным статусом.')]))}
    filter.addEventListener('change',apply);apply();list.replaceChildren(h('div',{class:'permission-toolbar'},field('Статус разрешения',filter),newBtn),results);
   }
@@ -150,26 +150,25 @@ views.access=async r=>{
 views.recipient=async r=>{
  const consents=(await api('/api/consents?status=all')).filter(c=>c.recipient_name===r.name&&c.recipient_role===r.role);
  const active=consents.filter(c=>c.effective_status==='active'),past=consents.filter(c=>c.effective_status!=='active');
- return stack(title(r.name,roleLabel(r.role)+' · карточка получателя'),message('Имя и роль указаны владельцем при выдаче разрешения; это не зарегистрированный контакт.','','Личность не подтверждена'),
- h('h2',{},'Действующие разрешения'),active.length?active.map(permissionCard):muted('Действующих разрешений нет.'),h('h2',{},'Прошлые разрешения'),past.length?past.map(permissionCard):muted('Прошлых разрешений нет.'),btn('Поделиться контекстом',()=>navigate(newBuilder(r)),{kind:'primary'}));
+ return stack(title(r.name,roleLabel(r.role)+' · карточка получателя'),h('div',{class:'grid-two recipient-card-layout'},stack(message('Имя и роль указаны владельцем при выдаче разрешения; это не зарегистрированный контакт.','','Личность не подтверждена'),h('h2',{},'Действующие разрешения'),active.length?active.map(permissionCard):muted('Действующих разрешений нет.')),stack(h('h2',{},'Прошлые разрешения'),past.length?past.map(permissionCard):muted('Прошлых разрешений нет.'),btn('Поделиться контекстом',()=>navigate(newBuilder(r)),{kind:'primary'}),btn('К получателям',()=>navigate(fresh('access',{tab:'recipients'}),{rootNav:true})))));
 };
 views.claims=async r=>{
  const state=r.filterStatus||'active',data=await api('/api/claims?status='+state);
  const search=input('search',{type:'search',placeholder:'Найти утверждение',value:r.search||''});
  const filter=select('access',[['all','Все'],['yes','Есть действующий доступ'],['no','Нет действующего доступа']],r.access||'all');
- const list=h('div',{class:'stack'});
+ const list=h('div',{class:'stack claims-list'});
  function apply(){r.search=search.value;r.access=filter.value;const q=search.value.toLocaleLowerCase('ru');const items=data.filter(c=>(!q||c.text.toLocaleLowerCase('ru').includes(q))&&(filter.value==='all'||(filter.value==='yes'?c.active_consent_count>0:c.active_consent_count===0)));list.replaceChildren(h('h2',{},'Утверждения · '+items.length),...(items.length?items.map(claimCard):[message('Утверждений не найдено.')]))}
  search.addEventListener('input',apply);filter.addEventListener('change',apply);apply();
- return stack(title('Мой контекст','Утверждения, которые вы формулируете о себе.'),btn('Создать утверждение',()=>navigate(fresh('claimForm',{category:'goal',text:''})),{kind:'primary'}),segment([['active','Активные'],['archived','Архив']],state,k=>{r.filterStatus=k;refresh()}),field('Поиск',search),field('Текущий доступ',filter),list);
+ return stack(title('Мой контекст','Утверждения, которые вы формулируете о себе.'),h('div',{class:'claims-layout'},h('div',{class:'claims-create'},btn('Создать утверждение',()=>navigate(fresh('claimForm',{category:'goal',text:''})),{kind:'primary',full:true})),h('div',{class:'claims-tabs'},segment([['active','Активные'],['archived','Архив']],state,k=>{r.filterStatus=k;refresh()})),h('div',{class:'stack claims-controls'},field('Поиск',search),field('Текущий доступ',filter)),list));
 };
 views.claim=async r=>{
  const [c,links]=await Promise.all([api('/api/claims/'+encodeURIComponent(r.id)),api('/api/claims/'+encodeURIComponent(r.id)+'/consents')]);
  const feedback=h('div',{class:'stack'});const active=c.status==='active';const archive=btn('Архивировать',()=>modal({title:'Архивировать утверждение?',body:'Утверждение будет исключено из текущих проекций. История разрешений сохранится.',confirm:'Архивировать',danger:true,action:()=>mutate({button:archive,feedback,work:()=>api('/api/claims/'+c.id+'/archive',{method:'POST'}),success:()=>refresh(),check:'claims'})}),{kind:'danger',disabled:r.unknown});
  if(r.unknown)feedback.append(message(UNKNOWN,'error'),btn('Проверить список',()=>checkList('claims')));
- return stack(title('Утверждение','Карточка утверждения'),card(status(c.status),h('span',{class:'accent'},CATEGORIES[c.category]||c.category),h('p',{class:'claim-text large'},c.text),small('Редакция '+c.revision)),feedback,
+ return stack(title('Утверждение','Карточка утверждения'),h('div',{class:'grid-two claim-detail-layout'},card(status(c.status),h('span',{class:'accent'},CATEGORIES[c.category]||c.category),h('p',{class:'claim-text large'},c.text),small('Редакция '+c.revision)),stack(feedback,
  active?stack(btn('Редактировать',()=>navigate(fresh('claimForm',{id:c.id,category:c.category,text:c.text})),{disabled:c.active_consent_count>0}),c.active_consent_count?small('Изменение текста и категории недоступно, пока действует разрешение.'):null,btn('Предоставить доступ',()=>navigate(newBuilder({claimId:c.id})),{kind:'primary'}),archive):null,
  card(h('h3',{},'Действующих разрешений · '+c.active_consent_count),c.active_consents.length?c.active_consents.map(x=>btn(x.recipient_label+' · '+x.purpose,()=>navigate(fresh('permission',{id:x.id,tab:'composition'})))):muted('Сейчас утверждение никому не выдаётся.')),
- h('h2',{},'Связанные разрешения'),links.length?links.map(x=>card(status(x.status),h('strong',{},x.recipient_label),muted(x.purpose),x.granted===false?small('Выдача не подтверждена'):null,btn('Открыть разрешение',()=>navigate(fresh('permission',{id:x.id,tab:'composition'}))))):muted('Связанных разрешений нет.'),btn('К списку утверждений',()=>navigate(fresh('claims'),{rootNav:true})));
+ h('h2',{},'Связанные разрешения'),links.length?links.map(x=>card(status(x.status),h('strong',{},x.recipient_label),muted(x.purpose),x.granted===false?small('Выдача не подтверждена'):null,btn('Открыть разрешение',()=>navigate(fresh('permission',{id:x.id,tab:'composition'}))))):muted('Связанных разрешений нет.'),btn('К списку утверждений',()=>navigate(fresh('claims'),{rootNav:true})))));
 };
 views.claimForm=async r=>{
  const category=select('category',Object.entries(CATEGORIES),r.category||'goal');
@@ -185,7 +184,7 @@ views.claimForm=async r=>{
   },check:'claims'});
  });
  if(r.unknown){save.disabled=true;feedback.append(message(UNKNOWN,'error'),btn('Проверить список',()=>checkList('claims')))}
- return stack(title(r.id?'Редактировать утверждение':'Создать утверждение'),card(form));
+ return h('div',{class:'stack narrow-screen'},title(r.id?'Редактировать утверждение':'Создать утверждение'),card(form));
 };
 views.builder=async r=>{
  const data=await api('/api/claims?status=active'),d=r.draft;
@@ -240,7 +239,7 @@ views.confirm=async r=>{
   }else showError(where,errorText(e));
  }}),{kind:'primary',disabled:r.unknown});
  if(r.unknown)feedback.append(message(UNKNOWN,'error'),btn('Проверить список',()=>checkList('access')));
- return stack(title('Проверьте разрешение','Доступ ещё не предоставлен. Проверьте точный состав перед подтверждением.'),card(h('h2',{},'Условия доступа'),meta([['Получатель (как указано)',d.name+' · '+roleLabel(d.role)],['Цель предоставления',d.purpose],['Доступ до',date(d.expires)]])),h('h2',{},'Выбранные утверждения · '+d.selected.size),[...d.selected.values()].map(c=>record(c,{revision:true})),message('Получатель с токеном сможет повторно читать разрешённый контекст до окончания срока или отзыва. Отзыв не вернёт уже сохранённые копии.','','Последствия предоставления доступа'),feedback,submit,btn('Вернуться к редактированию',()=>back({keepDraft:true})));
+ return stack(title('Проверьте разрешение','Доступ ещё не предоставлен. Проверьте точный состав перед подтверждением.'),h('div',{class:'confirmation-layout'},h('div',{class:'confirm-conditions'},card(h('h2',{},'Условия доступа'),meta([['Получатель (как указано)',d.name+' · '+roleLabel(d.role)],['Цель предоставления',d.purpose],['Доступ до',date(d.expires)]]))),h('div',{class:'stack confirm-records'},h('h2',{},'Выбранные утверждения · '+d.selected.size),[...d.selected.values()].map(c=>record(c,{revision:true})),message('Получатель с токеном сможет повторно читать разрешённый контекст до окончания срока или отзыва. Отзыв не вернёт уже сохранённые копии.','','Последствия предоставления доступа')),h('div',{class:'stack confirm-actions'},feedback,submit,btn('Вернуться к редактированию',()=>back({keepDraft:true})))));
 };
 views.token=async r=>{
  if(!tokenOnce||tokenOnce.id!==r.id)return message('Токен больше недоступен. Откройте разрешение.');
@@ -249,12 +248,12 @@ views.token=async r=>{
   try{if(!navigator.clipboard?.writeText)throw new Error();await navigator.clipboard.writeText(t.value);if(tokenOnce!==t)return;t.copied=true;feedback.replaceChildren(message('Токен скопирован.','success'))}
   catch{if(tokenOnce===t)showError(feedback,'Не удалось скопировать токен. Выделите и скопируйте вручную.')}
  },{kind:'primary',iconName:'copy'});
- return stack(title('Доступ предоставлен','Разрешение успешно создано. Токен показывается только сейчас.'),card(h('span',{class:'accent'},'Разрешение активно'),h('h2',{},t.recipient_name+' · '+roleLabel(t.recipient_role)),small(quantity(t.claims.length,'утверждение','утверждения','утверждений')+' · до '+date(t.expires_at)),h('strong',{},'Токен доступа'),actual,copy,feedback,message('Передайте токен самостоятельно. Он действует до срока или отзыва. Потерянный токен не восстанавливается: отзовите разрешение и выдайте новое.','','Сохраните токен перед закрытием'),btn('Закрыть и открыть разрешение',leaveToken)));
+ return h('div',{class:'stack narrow-screen'},title('Доступ предоставлен','Разрешение успешно создано. Токен показывается только сейчас.'),card(h('span',{class:'accent'},'Разрешение активно'),h('h2',{},t.recipient_name+' · '+roleLabel(t.recipient_role)),small(quantity(t.claims.length,'утверждение','утверждения','утверждений')+' · до '+date(t.expires_at)),h('strong',{},'Токен доступа'),actual,copy,feedback,message('Передайте токен самостоятельно. Он действует до срока или отзыва. Потерянный токен не восстанавливается: отзовите разрешение и выдайте новое.','','Сохраните токен перед закрытием'),btn('Закрыть и открыть разрешение',leaveToken)));
 };
 function auditCard(e,consents=[],link=true){
  const c=consents.find(x=>x.id===e.consent_id);
  const actor=e.actor_type==='owner'?'Владелец':'Получатель по токену';
- return card(h('h3',{},events[e.event_type]||e.event_type),small(date(e.created_at)),muted(actor+(c?' · '+c.recipient_name+' · '+c.purpose:'')),e.event_type==='read_denied'&&e.details?.reason?small(DENIAL['permission_'+e.details.reason]||'Доступ не предоставлен.'):null,link?btn('Открыть разрешение',()=>navigate(fresh('permission',{id:e.consent_id,tab:'composition'}))):null);
+ return h('section',{class:'card audit-card'},h('h3',{},events[e.event_type]||e.event_type),small(date(e.created_at)),muted(actor+(c?' · '+c.recipient_name+' · '+c.purpose:'')),e.event_type==='read_denied'&&e.details?.reason?small(DENIAL['permission_'+e.details.reason]||'Доступ не предоставлен.'):null,link?btn('Открыть разрешение',()=>navigate(fresh('permission',{id:e.consent_id,tab:'composition'}))):null);
 }
 views.permission=async r=>{
  const c=await api('/api/consents/'+encodeURIComponent(r.id)),tab=r.tab||'composition';
@@ -262,14 +261,14 @@ views.permission=async r=>{
  if(tab==='preview'){const p=await api('/api/consents/'+c.id+'/projection-preview');body=stack(h('h2',{},'Доступно сейчас · '+p.claims.length),muted('Предпросмотр владельца. Не создаёт событие чтения в журнале.'),p.active?(p.claims.length?p.claims.map(x=>record(x)):message('Нет доступных утверждений.')):message(DENIAL[p.status]||'Доступ закрыт.'))}
  else if(tab==='history'){const a=await api('/api/consents/'+c.id+'/audit?limit=50');body=stack(h('h2',{},'История'),a.length?a.map(e=>auditCard(e,[c],false)):message('Событий пока нет.'))}
  else body=stack(h('h2',{},'Состав · '+c.claims.length),small('История связей. Показаны текущие редакции, а не снимок исходного текста.'),c.claims.map(x=>card(status(x.status),record(x,{revision:true}),btn('Открыть утверждение',()=>navigate(fresh('claim',{id:x.id,section:'access'}))))));
- return stack(title(c.purpose,'Разрешение · условия неизменяемы'),card(status(c.effective_status),h('h2',{},c.recipient_name+' · '+roleLabel(c.recipient_role)),small('Получатель указан владельцем. Личность не подтверждена.'),meta([['Действует до',date(c.expires_at)],['Выдано',date(c.created_at)],...(c.revoked_at?[['Отозвано',date(c.revoked_at)]]:[]),...(c.revoke_reason?[['Причина отзыва',c.revoke_reason]]:[])])),segment([['composition','Состав'],['preview','Предпросмотр'],['history','История']],tab,x=>{r.tab=x;refresh()}),body,c.status==='active'&&c.effective_status==='active'?btn('Отозвать доступ',()=>navigate(fresh('revoke',{id:c.id,reason:''})),{kind:'danger'}):null,btn('К списку разрешений',()=>navigate(fresh('access',{tab:'permissions'}),{rootNav:true})));
+ return stack(title(c.purpose,'Разрешение · условия неизменяемы'),h('div',{class:'permission-detail-layout'},h('div',{class:'permission-conditions'},card(status(c.effective_status),h('h2',{},c.recipient_name+' · '+roleLabel(c.recipient_role)),small('Получатель указан владельцем. Личность не подтверждена.'),meta([['Действует до',date(c.expires_at)],['Выдано',date(c.created_at)],...(c.revoked_at?[['Отозвано',date(c.revoked_at)]]:[]),...(c.revoke_reason?[['Причина отзыва',c.revoke_reason]]:[])]))),h('div',{class:'stack permission-content'},segment([['composition','Состав'],['preview','Предпросмотр'],['history','История']],tab,x=>{r.tab=x;refresh()}),body),h('div',{class:'stack permission-actions'},c.status==='active'&&c.effective_status==='active'?btn('Отозвать доступ',()=>navigate(fresh('revoke',{id:c.id,reason:''})),{kind:'danger'}):null,btn('К списку разрешений',()=>navigate(fresh('access',{tab:'permissions'}),{rootNav:true})))));
 };
 views.revoke=async r=>{
  const c=await api('/api/consents/'+encodeURIComponent(r.id)),reason=input('reason',{value:r.reason||'',max:300});
  const feedback=h('div',{class:'stack'});reason.addEventListener('input',()=>{r.reason=reason.value;r.dirty=true});
  const submit=btn('Подтвердить отзыв',()=>mutate({button:submit,feedback,work:()=>api('/api/consents/'+c.id+'/revoke',{method:'POST',body:{reason:reason.value.trim()||null}}),success:()=>afterMutation(fresh('permission',{id:c.id,tab:'composition'})),check:'access'}),{kind:'danger',disabled:r.unknown||c.status==='revoked'});
  if(r.unknown)feedback.append(message(UNKNOWN,'error'),btn('Проверить список',()=>checkList('access')));
- return stack(title('Отозвать доступ','Это действие прекращает дальнейшее чтение контекста по токену.'),card(status(c.effective_status),h('h2',{},c.recipient_name+' · '+roleLabel(c.recipient_role)),h('p',{},c.purpose),small(quantity(c.claims.length,'утверждение','утверждения','утверждений')+' · до '+date(c.expires_at)),field('Причина отзыва (необязательно)',reason),message('Отзыв не удалит уже полученные копии. Условия разрешения и журнал останутся доступны вам.','error','Важно'),feedback,submit,btn('Отмена',()=>back())));
+ return h('div',{class:'stack narrow-screen'},title('Отозвать доступ','Это действие прекращает дальнейшее чтение контекста по токену.'),card(status(c.effective_status),h('h2',{},c.recipient_name+' · '+roleLabel(c.recipient_role)),h('p',{},c.purpose),small(quantity(c.claims.length,'утверждение','утверждения','утверждений')+' · до '+date(c.expires_at)),field('Причина отзыва (необязательно)',reason),message('Отзыв не удалит уже полученные копии. Условия разрешения и журнал останутся доступны вам.','error','Важно'),feedback,submit,btn('Отмена',()=>back())));
 };
 views.audit=async r=>{
  const consents=await api('/api/consents?status=all');
