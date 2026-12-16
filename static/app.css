@@ -123,3 +123,17 @@ dialog .stack{gap:14px}
 @media(min-width:768px){.recipient-layout>section:first-child{grid-row:1;grid-column:1}.recipient-layout>.stack{grid-row:1 / span 2;grid-column:2}.recipient-layout>section:last-child{grid-row:2;grid-column:1}.recipient-layout{align-items:start}}
 /* Empty feedback regions should not introduce unintended gaps. */
 .stack:empty{display:none}
+
+
+/* Acceptance refinements: action placement and keyboard reflow. */
+.permission-toolbar{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:8px;align-items:end}
+.permission-toolbar .btn{width:100%}
+.builder-form{min-width:0}
+.builder-form .field,.builder-form .field input{min-width:0;max-width:100%}
+.heading h1:focus{outline:none}
+@media(max-width:767px){
+ .builder-footer{position:sticky;bottom:0;z-index:2;margin-inline:-20px;border-radius:12px 12px 0 0;box-shadow:0 -4px 12px #09141912;padding:16px 20px max(16px,env(safe-area-inset-bottom));}
+ .builder-form .field input,.builder-form select,.builder-form .checkbox-row,.builder-form .builder-claims button{scroll-margin-bottom:210px}
+}
+@media(max-width:350px){.permission-toolbar{grid-template-columns:minmax(0,1fr)}}
+@media(min-width:768px){.permission-toolbar{grid-template-columns:minmax(0,1fr) minmax(0,1fr)}.builder-form{grid-template-rows:auto minmax(0,1fr)}}

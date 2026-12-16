@@ -1,0 +1,55 @@
+name: frontend live acceptance
+on:
+  push:
+    paths:
+      - "static/**"
+      - "scripts/frontend_live.py"
+      - ".github/workflows/frontend-live.yml"
+  pull_request:
+    paths:
+      - "static/**"
+      - "scripts/frontend_live.py"
+      - ".github/workflows/frontend-live.yml"
+
+permissions:
+  contents: read
+
+jobs:
+  live-postgres-chromium:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Install dependencies
+        run: |
+          python -m venv .venv
+          .venv/bin/pip install -r requirements.txt playwright==1.52.0
+          .venv/bin/python -m playwright install --with-deps chromium
+      - name: Start isolated PostgreSQL
+        run: |
+          ./scripts/init_env.sh
+          docker compose --env-file .env.admin up -d db
+          for _ in $(seq 1 40); do
+            if docker compose --env-file .env.admin exec -T db pg_isready -U orta_admin -d orta_gateway; then
+              exit 0
+            fi
+            sleep 2
+          done
+          exit 1
+      - name: Run real API browser acceptance
+        run: |
+          set -a
+          source .env
+          source .env.admin
+          set +a
+          .venv/bin/python -m scripts.frontend_live --test-db
+      - name: Upload screenshots with masked token
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: frontend-live-screenshots
+          path: /tmp/orta-live-qa/*.png
+          if-no-files-found: ignore

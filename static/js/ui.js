@@ -68,15 +68,17 @@ export const notice=()=>h('div',{class:'notice'},NOTICE);
 export function workspace(...children){return h('main',{class:'workspace',id:'workspace',tabindex:'-1'},children)}
 export function modal({title:text,body,confirm='Подтвердить',cancel='Отмена',danger=false,profile=false,action,extra}){
  const previous=document.activeElement;
- const d=h('dialog',{class:profile?'profile-dialog':'','aria-labelledby':'dialog-title'});
+ const dialogId='dialog-title-'+(++fieldCounter);
+ const d=h('dialog',{class:profile?'profile-dialog':'','aria-labelledby':dialogId});
  const close=()=>d.close();
  const cancelBtn=btn(cancel,close);
  cancelBtn.autofocus=true;
  const confirmBtn=btn(confirm,()=>{close();action?.()},{kind:danger?'danger':'primary'});
- d.append(stack(h('h2',{id:'dialog-title'},text),body,extra,actions(cancelBtn,confirmBtn)));
- d.addEventListener('close',()=>{d.remove();if(previous?.isConnected)previous.focus()},{once:true});
+ d.append(stack(h('h2',{id:dialogId},text),body,extra,actions(cancelBtn,confirmBtn)));
+ d.addEventListener('close',()=>{d.remove();if(previous?.isConnected&&!document.querySelector('dialog[open]'))previous.focus()},{once:true});
  document.body.append(d);d.showModal();cancelBtn.focus();return d;
 }
 export function showError(where,text){where.replaceChildren(message(text,'error'));where.querySelector('[role=alert]')?.scrollIntoView({block:'nearest'})}
 export function busyButton(button,busy,label){button.disabled=busy;button.replaceChildren(...(busy?[icon('loader-circle','loading'),'Подождите…']:[label]));}
 export function roleLabel(role){return ROLES[role]||role}
+

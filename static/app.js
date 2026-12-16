@@ -91,6 +91,7 @@ function render({focus=true}={}){
  Promise.resolve().then(()=>views[screen.view](screen,current)).then(content=>{
   if(!valid(current))return;
   main.replaceChildren(content);
+  if(focus&&document.activeElement===main){const heading=main.querySelector('h1');if(heading){heading.tabIndex=-1;heading.focus({preventScroll:true})}}
   if(screen.returnDraft)main.prepend(message('Сверьте состояние записи. Вернитесь к форме только после проверки.'),btn('Вернуться к форме',()=>{const draft=screen.returnDraft;draft.unknown=false;draft.dirty=true;route=draft;render()}));
  }).catch(e=>{
   if(!valid(current))return;
@@ -99,7 +100,7 @@ function render({focus=true}={}){
  });
 }
 async function api(path,opts){const generation=auth.generation;try{return await auth.api(path,opts)}catch(e){if(e.status===401&&auth.generation===generation)resetSession();throw e}}
-function refresh(){render({focus:false})}
+function refresh(){render()}
 function mutate({button,feedback,work,success,conflict,check='access',form,screen=route}){
  if(mutationBusy||screen.unknown)return;
  mutationBusy=true;const version=screenVersion;const oldLabel=button.textContent;feedback.replaceChildren();busyButton(button,true,oldLabel);
@@ -109,7 +110,7 @@ function mutate({button,feedback,work,success,conflict,check='access',form,scree
   if(!valid(version))return;
   if(isUncertain(e)){
    screen.unknown=true;feedback.replaceChildren(message(UNKNOWN,'error'),btn('Проверить список',()=>checkList(check)));button.disabled=true;
-  }else if(e.status===409&&conflict){try{await conflict(e,feedback)}catch(err){if(valid(version))showError(feedback,errorText(err))}}
+  }else if(conflict&&(e.status===409||e.code==='claim_not_found')){try{await conflict(e,feedback)}catch(err){if(valid(version))showError(feedback,errorText(err))}}
   else showError(feedback,errorText(e));
  }).finally(()=>{
   if(valid(version)){mutationBusy=false;controls.forEach(x=>{if(x.isConnected)x.disabled=false});if(button.isConnected){busyButton(button,false,oldLabel);if(screen.unknown)button.disabled=true}}
@@ -141,10 +142,10 @@ views.access=async r=>{
    const filter=select('status',[['all','Статус: все'],['active','Активно'],['expired','Срок истёк'],['revoked','Отозвано']],r.filter||'all');filter.className='control';
    const results=h('div',{class:'stack'});
    function apply(){r.filter=filter.value;const data=consents.filter(c=>filter.value==='all'||c.effective_status===filter.value);results.replaceChildren(...(data.length?data.map(permissionCard):[message('Нет разрешений с выбранным статусом.')]))}
-   filter.addEventListener('change',apply);apply();list.replaceChildren(field('Статус разрешения',filter),results);
+   filter.addEventListener('change',apply);apply();list.replaceChildren(h('div',{class:'permission-toolbar'},field('Статус разрешения',filter),newBtn),results);
   }
  }
- draw();return stack(r.issueWarning?message('Разрешение создано, но токен не получен. Проверьте список. Потерянный токен не восстанавливается.','error'):null,title('Доступ',tab==='recipients'?'Управление разрешениями на чтение вашего контекста.':'Разрешения на чтение вашего контекста.'),h('div',{class:'grid-two'},stack(segment([['recipients','Получатели'],['permissions','Разрешения']],tab,k=>{r.tab=k;refresh()}),list),newBtn));
+ draw();return stack(r.issueWarning?message('Разрешение создано, но токен не получен. Проверьте список. Потерянный токен не восстанавливается.','error'):null,title('Доступ',tab==='recipients'?'Управление разрешениями на чтение вашего контекста.':'Разрешения на чтение вашего контекста.'),h('div',{class:tab==='recipients'?'grid-two':'stack'},stack(segment([['recipients','Получатели'],['permissions','Разрешения']],tab,k=>{r.tab=k;refresh()}),list),tab==='recipients'?newBtn:null));
 };
 views.recipient=async r=>{
  const consents=(await api('/api/consents?status=all')).filter(c=>c.recipient_name===r.name&&c.recipient_role===r.role);
@@ -180,7 +181,7 @@ views.claimForm=async r=>{
   e.preventDefault();if(!text.value.trim()){showError(feedback,'Введите текст утверждения.');return}
   r.category=category.value;r.text=text.value;r.dirty=true;
   mutate({button:save,feedback,form,work:()=>api(r.id?'/api/claims/'+r.id:'/api/claims',{method:r.id?'PATCH':'POST',body:{category:r.category,text:r.text.trim()}}),success:c=>{
-   if(r.builder){const previous=r.builder;previous.draft.selected.set(c.id,c);history.pop();route=previous;route.dirty=true;render()}else afterMutation(fresh('claim',{id:c.id}));
+   if(r.builder){const previous=r.builder;if(previous.draft.selected.size<20)previous.draft.selected.set(c.id,c);history.pop();route=previous;route.dirty=true;render()}else afterMutation(fresh('claim',{id:c.id}));
   },check:'claims'});
  });
  if(r.unknown){save.disabled=true;feedback.append(message(UNKNOWN,'error'),btn('Проверить список',()=>checkList('claims')))}
@@ -199,7 +200,9 @@ views.builder=async r=>{
  expiry.min=timeLocal(Date.now()+60000);expiry.max=timeLocal(Date.now()+90*86400000);
  const count=h('strong',{},'Выбрано: '+d.selected.size+' из 20'),tiny=small(d.selected.size+' из 20'),feedback=h('div',{class:'stack'});
  const checkboxes=[];
- function update(){count.textContent='Выбрано: '+d.selected.size+' из 20';tiny.textContent=d.selected.size+' из 20';checkboxes.forEach(x=>x.disabled=!x.checked&&d.selected.size>=20)}
+ const create=btn('Создать утверждение',()=>{change();navigate(fresh('claimForm',{category:'goal',text:'',builder:r,section:'access'}),{keepDraft:true})});
+ const limitHint=small('Лимит достигнут. Снимите один выбор, чтобы добавить утверждение.');
+ function update(){count.textContent='Выбрано: '+d.selected.size+' из 20';tiny.textContent=d.selected.size+' из 20';checkboxes.forEach(x=>x.disabled=!x.checked&&d.selected.size>=20);create.disabled=d.selected.size>=20;limitHint.hidden=d.selected.size<20}
  const change=()=>{d.name=name.value;d.role=role.value;d.purpose=purpose.value;d.expires=expiry.value;r.dirty=true};
  const fields=card(h('h2',{},'Условия доступа'),field('Получатель',name,'Имя указывается вами, личность не проверяется.'),field('Роль',role),field('Цель предоставления',purpose),field('Доступ до',expiry,'В будущем, не более 90 дней. Используется часовой пояс устройства.'));
  fields.classList.add('builder-fields');
@@ -209,13 +212,13 @@ views.builder=async r=>{
   checkboxes.push(checked);
   checked.addEventListener('change',()=>{r.dirty=true;if(checked.checked&&d.selected.size<20)d.selected.set(c.id,c);else{checked.checked=false;d.selected.delete(c.id)}update()});
   return h('label',{class:'checkbox-row'},checked,h('span',{},h('strong',{class:'accent small'},CATEGORIES[c.category]||c.category),h('span',{class:'claim-text'},c.text)));
- }):muted('Нет активных утверждений.'),btn('Создать утверждение',()=>{change();navigate(fresh('claimForm',{category:'goal',text:'',builder:r,section:'access'}),{keepDraft:true})}));
+ }):muted('Нет активных утверждений.'),create,limitHint);
  claims.classList.add('builder-claims');
  const review=btn('Проверить состав',null,{kind:'primary',type:'submit'});const foot=h('section',{class:'builder-footer'},count,muted('Проверьте точный состав и условия перед выдачей.'),feedback,review,btn('Отмена',()=>back()));
- const form=h('form',{class:'grid-two'},fields,claims,foot);form.addEventListener('input',change);form.addEventListener('change',change);
+ const form=h('form',{class:'grid-two builder-form'},fields,claims,foot);form.addEventListener('input',change);form.addEventListener('change',change);
  form.addEventListener('submit',e=>{
   e.preventDefault();change();const until=new Date(d.expires);
-  if(!d.name.trim()||!d.purpose.trim()||!d.selected.size||!Number.isFinite(+until)||until<=new Date()||until>Date.now()+90*86400000){showError(feedback,'Заполните условия, выберите от 1 до 20 утверждений и допустимый срок.');return}
+  if(!d.name.trim()||!d.purpose.trim()||!d.selected.size||d.selected.size>20||!Number.isFinite(+until)||until<=new Date()||until>Date.now()+90*86400000){showError(feedback,'Заполните условия, выберите от 1 до 20 утверждений и допустимый срок.');return}
   // Confirmation must show exactly latest selected revision, not hidden stale text.
   let revised=false;
   for(const [id,c] of d.selected){const latest=data.find(x=>x.id===id);if(latest&&latest.revision!==c.revision){d.selected.set(id,latest);revised=true}}
@@ -280,3 +283,4 @@ views.audit=async r=>{
 window.addEventListener('pagehide',clearAll);
 window.addEventListener('pageshow',e=>{if(e.persisted){clearAll();login()}});
 login();
+

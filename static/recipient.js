@@ -2,7 +2,7 @@ import {h,btn,card,stack,actions,segment,field,input,title,header,notice,workspa
 import {request,errorText} from './js/api.js';
 const root=document.querySelector('#app');
 let token=null,controller=null,epoch=0,projection=null,mode='list';
-function mount(main,detail=false){root.replaceChildren(header({detail:detail?'Контекст':null,context:'Просмотр специалиста',back:close}),notice(),main)}
+function mount(main,detail=false){root.replaceChildren(header({detail:detail?'Контекст':null,context:'Просмотр специалиста',back:close}),notice(),main);if(detail){const heading=main.querySelector('h1')||main;heading.tabIndex=-1;heading.focus({preventScroll:true})}}
 function clear(){epoch++;controller?.abort();controller=null;token=null;projection=null;mode='list';root.replaceChildren()}
 function close(){clear();entry();document.querySelector('input')?.focus()}
 function entry(error=''){
@@ -26,7 +26,7 @@ async function read(){
   projection=data;showProjection();
  }catch(e){
   if(current!==epoch)return;
-  if(DENIAL[e.code]||e.status===401||e.status===403){clear();entry(DENIAL[e.code]||'Доступ недоступен.');return;}
+  if(DENIAL[e.code]||e.status===401||e.status===403){clear();entry(DENIAL[e.code]||'Доступ недоступен.');root.querySelector('input')?.focus();return;}
   // No records are retained after a failed refresh.
   mount(workspace(title('Не удалось получить контекст'),message(errorText(e),'error'),actions(btn('Повторить чтение',read,{kind:'primary'}),btn('Закрыть',close))),true);
  }
@@ -43,10 +43,11 @@ function showProjection(){
    contents=stack([...groups.entries()].map(([k,rs])=>stack(h('h3',{},CATEGORIES[k]||k),rs.map(r=>record(r)))));
  }
  const list=stack(h('div',{class:'row spread'},h('h2',{},'Утверждения'),small(records.length+' записей')),
- segment([['list','Список'],['category','По категориям']],mode,x=>{mode=x;showProjection()}),contents);
+ segment([['list','Список'],['category','По категориям']],mode,x=>{mode=x;showProjection();root.querySelector('.segment button[aria-pressed=true]')?.focus({preventScroll:true})}),contents);
  const boundaries=card(h('h3',{},'Границы интерпретации'),projection.boundaries.map(b=>h('p',{class:'boundaries muted'},b)));
  const main=workspace(h('span',{class:'accent'},'Контекст получен'),title(c.purpose),actions(btn('Обновить',read),btn('Закрыть',close)),h('div',{class:'recipient-layout'},conditions,list,boundaries));main.classList.add('recipient-workspace');mount(main,true);
 }
 window.addEventListener('pagehide',clear);
 window.addEventListener('pageshow',e=>{if(e.persisted)close()});
 entry();
+
