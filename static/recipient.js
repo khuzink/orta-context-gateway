@@ -1,4 +1,4 @@
-import {h,btn,card,stack,actions,segment,field,input,title,header,notice,workspace,muted,small,meta,message,loading,record,roleLabel,date,CATEGORIES,DENIAL} from './js/ui.js';
+import {h,btn,card,stack,actions,segment,field,input,title,header,notice,workspace,muted,small,meta,message,loading,record,roleLabel,date,CATEGORIES,DENIAL,quantity} from './js/ui.js';
 import {request,errorText} from './js/api.js';
 const root=document.querySelector('#app');
 let token=null,controller=null,epoch=0,projection=null,mode='list';
@@ -42,7 +42,7 @@ function showProjection(){
    const groups=new Map();for(const r of records){if(!groups.has(r.category))groups.set(r.category,[]);groups.get(r.category).push(r)}
    contents=stack([...groups.entries()].map(([k,rs])=>stack(h('h3',{},CATEGORIES[k]||k),rs.map(r=>record(r)))));
  }
- const list=stack(h('div',{class:'row spread'},h('h2',{},'Утверждения'),small(records.length+' записей')),
+ const list=stack(h('div',{class:'row spread'},h('h2',{},'Утверждения'),small(quantity(records.length,'запись','записи','записей'))),
  segment([['list','Список'],['category','По категориям']],mode,x=>{mode=x;showProjection();root.querySelector('.segment button[aria-pressed=true]')?.focus({preventScroll:true})}),contents);
  const boundaries=card(h('h3',{},'Границы интерпретации'),projection.boundaries.map(b=>h('p',{class:'boundaries muted'},b)));
  const main=workspace(h('span',{class:'accent'},'Контекст получен'),title(c.purpose),actions(btn('Обновить',read),btn('Закрыть',close)),h('div',{class:'recipient-layout'},conditions,list,boundaries));main.classList.add('recipient-workspace');mount(main,true);

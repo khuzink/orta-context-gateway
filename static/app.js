@@ -1,4 +1,4 @@
-import {h,btn,card,stack,actions,segment,field,input,select,title,header,notice,workspace,muted,small,meta,message,loading,record,roleLabel,date,status,icon,modal,showError,busyButton,CATEGORIES,ROLES,DENIAL,timeLocal} from './js/ui.js';
+import {h,btn,card,stack,actions,segment,field,input,select,title,header,notice,workspace,muted,small,meta,message,loading,record,roleLabel,date,status,icon,modal,showError,busyButton,CATEGORIES,ROLES,DENIAL,timeLocal,quantity} from './js/ui.js';
 import {request,session,errorText,isUncertain,UNKNOWN} from './js/api.js';
 
 const root=document.querySelector('#app'),auth=session();
@@ -249,7 +249,7 @@ views.token=async r=>{
   try{if(!navigator.clipboard?.writeText)throw new Error();await navigator.clipboard.writeText(t.value);if(tokenOnce!==t)return;t.copied=true;feedback.replaceChildren(message('Токен скопирован.','success'))}
   catch{if(tokenOnce===t)showError(feedback,'Не удалось скопировать токен. Выделите и скопируйте вручную.')}
  },{kind:'primary',iconName:'copy'});
- return stack(title('Доступ предоставлен','Разрешение успешно создано. Токен показывается только сейчас.'),card(h('span',{class:'accent'},'Разрешение активно'),h('h2',{},t.recipient_name+' · '+roleLabel(t.recipient_role)),small(t.claims.length+' утверждений · до '+date(t.expires_at)),h('strong',{},'Токен доступа'),actual,copy,feedback,message('Передайте токен самостоятельно. Он действует до срока или отзыва. Потерянный токен не восстанавливается: отзовите разрешение и выдайте новое.','','Сохраните токен перед закрытием'),btn('Закрыть и открыть разрешение',leaveToken)));
+ return stack(title('Доступ предоставлен','Разрешение успешно создано. Токен показывается только сейчас.'),card(h('span',{class:'accent'},'Разрешение активно'),h('h2',{},t.recipient_name+' · '+roleLabel(t.recipient_role)),small(quantity(t.claims.length,'утверждение','утверждения','утверждений')+' · до '+date(t.expires_at)),h('strong',{},'Токен доступа'),actual,copy,feedback,message('Передайте токен самостоятельно. Он действует до срока или отзыва. Потерянный токен не восстанавливается: отзовите разрешение и выдайте новое.','','Сохраните токен перед закрытием'),btn('Закрыть и открыть разрешение',leaveToken)));
 };
 function auditCard(e,consents=[],link=true){
  const c=consents.find(x=>x.id===e.consent_id);
@@ -269,7 +269,7 @@ views.revoke=async r=>{
  const feedback=h('div',{class:'stack'});reason.addEventListener('input',()=>{r.reason=reason.value;r.dirty=true});
  const submit=btn('Подтвердить отзыв',()=>mutate({button:submit,feedback,work:()=>api('/api/consents/'+c.id+'/revoke',{method:'POST',body:{reason:reason.value.trim()||null}}),success:()=>afterMutation(fresh('permission',{id:c.id,tab:'composition'})),check:'access'}),{kind:'danger',disabled:r.unknown||c.status==='revoked'});
  if(r.unknown)feedback.append(message(UNKNOWN,'error'),btn('Проверить список',()=>checkList('access')));
- return stack(title('Отозвать доступ','Это действие прекращает дальнейшее чтение контекста по токену.'),card(status(c.effective_status),h('h2',{},c.recipient_name+' · '+roleLabel(c.recipient_role)),h('p',{},c.purpose),small(c.claims.length+' утверждений · до '+date(c.expires_at)),field('Причина отзыва (необязательно)',reason),message('Отзыв не удалит уже полученные копии. Условия разрешения и журнал останутся доступны вам.','error','Важно'),feedback,submit,btn('Отмена',()=>back())));
+ return stack(title('Отозвать доступ','Это действие прекращает дальнейшее чтение контекста по токену.'),card(status(c.effective_status),h('h2',{},c.recipient_name+' · '+roleLabel(c.recipient_role)),h('p',{},c.purpose),small(quantity(c.claims.length,'утверждение','утверждения','утверждений')+' · до '+date(c.expires_at)),field('Причина отзыва (необязательно)',reason),message('Отзыв не удалит уже полученные копии. Условия разрешения и журнал останутся доступны вам.','error','Важно'),feedback,submit,btn('Отмена',()=>back())));
 };
 views.audit=async r=>{
  const consents=await api('/api/consents?status=all');
@@ -278,7 +278,7 @@ views.audit=async r=>{
  const data=await api('/api/audit?'+params);
  function change(){r.event=event.value;r.consent=consent.value;r.offset=0;refresh()}
  event.addEventListener('change',change);consent.addEventListener('change',change);
- return stack(title('История доступа','События ваших разрешений.'),h('div',{class:'actions'},field('События',event),field('Разрешения',consent)),h('h2',{},data.length+' событий'+(offset?' · с '+(offset+1):'')),data.length?data.map(e=>auditCard(e,consents)):message('Нет событий по выбранным условиям.'),actions(offset?btn('Предыдущие',()=>{r.offset=Math.max(0,offset-50);refresh()}):null,data.length===50?btn('Следующие',()=>{r.offset=offset+50;refresh()}):null));
+ return stack(title('История доступа','События ваших разрешений.'),h('div',{class:'actions'},field('События',event),field('Разрешения',consent)),h('h2',{},quantity(data.length,'событие','события','событий')+(offset?' · с '+(offset+1):'')),data.length?data.map(e=>auditCard(e,consents)):message('Нет событий по выбранным условиям.'),actions(offset?btn('Предыдущие',()=>{r.offset=Math.max(0,offset-50);refresh()}):null,data.length===50?btn('Следующие',()=>{r.offset=offset+50;refresh()}):null));
 };
 window.addEventListener('pagehide',clearAll);
 window.addEventListener('pageshow',e=>{if(e.persisted){clearAll();login()}});

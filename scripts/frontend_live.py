@@ -115,6 +115,24 @@ def live(browser, base, secrets, width, height, theme):
         expect(page.get_by_text(updated, exact=True)).to_be_visible()
         assert api.get("/api/claims/"+claim_id).json()["revision"] == 2
         print(f"PASS {theme}: A01–A06 login, recipient/status, claim create/edit", flush=True)
+        if theme == "light":
+            # More than 20 active claims creates the exact limit edge case.
+            for i in range(21):
+                assert api.post("/api/claims",json={"category":"habit","text":f"Учебный лимит {i:02d}"}).status_code==201
+            click(page,"Предоставить доступ"); heading(page,"Предоставить доступ")
+            boxes=page.locator(".checkbox-row input")
+            for i in range(20):
+                if page.locator(".checkbox-row input:checked").count()==20: break
+                if not boxes.nth(i).is_checked(): boxes.nth(i).check()
+            expect(page.locator(".checkbox-row input:checked")).to_have_count(20)
+            expect(page.get_by_role("button",name="Создать утверждение")).to_be_disabled()
+            expect(page.get_by_text("Лимит достигнут.",exact=False)).to_be_visible()
+            page.locator(".checkbox-row input:checked").first.uncheck()
+            expect(page.get_by_role("button",name="Создать утверждение")).to_be_enabled()
+            click(page,"Отмена")
+            click(page,"Закрыть без сохранения")
+            heading(page,"Утверждение")
+            print("PASS light: 20-item limit and draft exit",flush=True)
 
         # Second claim is archived after A08; the server must reject the stale composition.
         extra = api.post("/api/claims", json={"category":"context","text":"Временный контекст "+theme})
@@ -165,7 +183,7 @@ def live(browser, base, secrets, width, height, theme):
             ctx.grant_permissions(["clipboard-read","clipboard-write"])
             click(page,"Копировать токен")
             expect(page.get_by_text("Токен скопирован.",exact=True)).to_be_visible()
-            assert page.evaluate("async () => (await navigator.clipboard.readText()).length") == 43
+            assert page.evaluate("async expected => (await navigator.clipboard.readText()) === expected", token)
             await_clear = page.evaluate("async () => {await navigator.clipboard.writeText(''); return true}")
             assert await_clear
             click(page,"Закрыть и открыть разрешение")
@@ -212,7 +230,7 @@ def live(browser, base, secrets, width, height, theme):
         expect(page.locator(".status.revoked")).to_be_visible()
         click(recipient,"Обновить"); expect(recipient.get_by_role("alert")).to_contain_text("отозвал доступ")
         expect(recipient.get_by_text(latest,exact=True)).to_have_count(0)
-        click(page,"История"); heading(page,"История доступа")
+        page.get_by_role("navigation",name="Разделы").get_by_role("button",name="История",exact=True).click(); heading(page,"История доступа")
         page.get_by_label("Разрешения").select_option(cid)
         heading(page,"История доступа")
         expect(page.get_by_text("Доступ отозван",exact=True)).to_be_visible()
@@ -247,13 +265,17 @@ def live(browser, base, secrets, width, height, theme):
 
 def main():
     check_db()
-    from tests.conftest import AppProc, run_seed, read_secrets
+    from tests.conftest import AppProc, read_secrets
     from tests.constants import SECRETS_FILE
     OUT.mkdir(parents=True,exist_ok=True)
     admin=os.environ["TEST_ADMIN_DATABASE_URL"]
     subprocess.run([sys.executable,"-m","scripts.migrate"],
                    env={**os.environ,"ADMIN_DATABASE_URL":admin},cwd=ROOT,check=True)
-    run_seed(admin,str(SECRETS_FILE))
+    # The existing seed utility prints generated disposable credentials. Suppress
+    # its stdout here, without altering the baseline utility or backend tests.
+    subprocess.run([sys.executable,"-m","app.seed","--reset","--secrets-file",str(SECRETS_FILE)],
+                   env={**os.environ,"APP_ENV":"test","ADMIN_DATABASE_URL":admin},
+                   cwd=ROOT,check=True,stdout=subprocess.DEVNULL)
     app=AppProc(os.environ["TEST_DATABASE_URL"],fault_injection=False)
     app.start()
     try:

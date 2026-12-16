@@ -137,3 +137,9 @@ dialog .stack{gap:14px}
 }
 @media(max-width:350px){.permission-toolbar{grid-template-columns:minmax(0,1fr)}}
 @media(min-width:768px){.permission-toolbar{grid-template-columns:minmax(0,1fr) minmax(0,1fr)}.builder-form{grid-template-rows:auto minmax(0,1fr)}}
+/* Keep the three primary tabs and synthetic-data notice compact at normal mobile widths. */
+@media(max-width:767px){
+ .nav button{font-size:12px;white-space:nowrap;padding-inline:4px}
+ .notice{font-size:11px;padding:12px 8px}
+}
+@media(max-width:350px){.nav{gap:4px;padding-inline:12px}.nav button{font-size:11px}}
