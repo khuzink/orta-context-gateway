@@ -1,0 +1,44 @@
+name: frontend smoke
+on:
+  push:
+    paths:
+      - "static/**"
+      - "scripts/frontend_smoke.py"
+      - ".github/workflows/frontend-smoke.yml"
+  pull_request:
+    paths:
+      - "static/**"
+      - "scripts/frontend_smoke.py"
+      - ".github/workflows/frontend-smoke.yml"
+
+permissions:
+  contents: read
+
+jobs:
+  chromium-ui:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Install browser test dependency
+        run: |
+          python -m pip install playwright==1.52.0
+          python -m playwright install --with-deps chromium
+      - name: Check browser modules
+        run: |
+          node --check static/app.js
+          node --check static/recipient.js
+          node --check static/js/ui.js
+          node --check static/js/api.js
+      - name: Run deterministic frontend smoke
+        run: python scripts/frontend_smoke.py
+      - name: Upload smoke screenshots
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: frontend-smoke-screenshots
+          path: /tmp/orta-*.png
+          if-no-files-found: ignore
