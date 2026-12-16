@@ -233,7 +233,7 @@ views.confirm=async r=>{
    const latest=await api('/api/claims?status=active');if(route!==r)return;
    for(const id of d.selected.keys()){const match=latest.find(c=>c.id===id);if(match)d.selected.set(id,match);else d.selected.delete(id)}
    r.builder.notice='Состав изменился. Проверьте актуальные тексты и подтвердите ещё раз.';
-   history.pop();route=r.builder;render();
+   mutationBusy=false;history.pop();route=r.builder;render();
   }else showError(where,errorText(e));
  }}),{kind:'primary',disabled:r.unknown});
  if(r.unknown)feedback.append(message(UNKNOWN,'error'),btn('Проверить список',()=>checkList('access')));
