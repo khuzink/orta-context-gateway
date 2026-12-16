@@ -148,7 +148,7 @@ def smoke():
                 expect(recipient.get_by_text("Актуальный текст",exact=True)).to_be_visible();recipient.screenshot(path=f"/tmp/orta-recipient-{theme}.png")
                 click(recipient,"По категориям");expect(recipient.get_by_text("Актуальный текст",exact=True)).to_be_visible()
                 click(page,"Отозвать доступ");page.get_by_label("Причина отзыва (необязательно)").fill("Тест");click(page,"Подтвердить отзыв")
-                expect(page.get_by_text("Отозвано",exact=True)).to_be_visible()
+                expect(page.locator(".status.revoked")).to_have_text("Отозвано")
                 click(recipient,"Обновить");expect(recipient.get_by_role("alert")).to_contain_text("отозвал доступ")
                 expect(recipient.get_by_text("Актуальный текст",exact=True)).to_have_count(0)
                 click(page,"К списку разрешений");click(page,"История");wait_heading(page,"История доступа")
