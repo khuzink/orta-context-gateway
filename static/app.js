@@ -129,6 +129,22 @@ function recipientGroups(consents){
 function newBuilder({name='',role='psychologist',claimId}={}){
  return fresh('builder',{draft:{name,role,purpose:'',expires:'',selected:new Map(),preselect:claimId||null},dirty:false});
 }
+// A replacement is a separate consent, never a rotation of the original token.
+function copyBuilder(c,{revokedNow=false}={}){
+ const r=newBuilder({name:c.recipient_name,role:c.recipient_role});
+ r.draft.purpose=c.purpose;
+ const until=new Date(c.expires_at);
+ r.draft.expires=+until>Date.now()+60000?timeLocal(until):'';
+ for(const item of c.claims)r.draft.selected.set(item.id,item);
+ r.copySource={id:c.id,revokedNow};
+ if(!r.draft.expires)r.copySource.expiryRequired=true;
+ return r;
+}
+function openReplacement(c,{revokedNow=false}={}){
+ // The source has already been closed; the new grant is still just a draft.
+ history=[fresh('permission',{id:c.id,tab:'composition'})];
+ route=copyBuilder(c,{revokedNow});render();
+}
 const views={};
 views.access=async r=>{
  const consents=await api('/api/consents?status=all');let tab=r.tab||'recipients';
@@ -192,6 +208,7 @@ views.builder=async r=>{
  // The checked revision is preserved across return from confirmation; only explicit
  // conflict recovery replaces it with the current server revision.
  const removed=[...d.selected.keys()].filter(id=>!data.some(c=>c.id===id));removed.forEach(id=>d.selected.delete(id));
+ if(r.copySource&&removed.length)r.copySource.excluded=true;
  const name=input('recipient_name',{value:d.name,max:100,required:true});
  const role=select('recipient_role',Object.entries(ROLES),d.role);
  const purpose=input('purpose',{value:d.purpose,max:500,required:true});
@@ -205,7 +222,7 @@ views.builder=async r=>{
  const change=()=>{d.name=name.value;d.role=role.value;d.purpose=purpose.value;d.expires=expiry.value;r.dirty=true};
  const fields=card(h('h2',{},'Условия доступа'),field('Получатель',name,'Имя указывается вами, личность не проверяется.'),field('Роль',role),field('Цель предоставления',purpose),field('Доступ до',expiry,'В будущем, не более 90 дней. Используется часовой пояс устройства.'));
  fields.classList.add('builder-fields');
- const claims=stack(h('div',{class:'row spread'},h('h2',{},'Утверждения'),tiny),small('Только активные утверждения. Выберите от 1 до 20.'),removed.length?message('Недоступные утверждения исключены. Проверьте состав.','error'):null,
+ const claims=stack(h('div',{class:'row spread'},h('h2',{},'Утверждения'),tiny),small('Только активные утверждения. Выберите от 1 до 20.'),(removed.length||r.copySource?.excluded)?message('Недоступные утверждения исключены. Проверьте состав.','error'):null,
  data.length?data.map(c=>{
   const checked=h('input',{type:'checkbox',checked:d.selected.has(c.id)});
   checkboxes.push(checked);
@@ -223,7 +240,7 @@ views.builder=async r=>{
   for(const [id,c] of d.selected){const latest=data.find(x=>x.id===id);if(latest&&latest.revision!==c.revision){d.selected.set(id,latest);revised=true}}
   if(revised){showError(feedback,'Состав изменён. Проверьте актуальный текст и подтвердите ещё раз.');return}
   navigate(fresh('confirm',{draft:d,builder:r,dirty:true}),{keepDraft:true});
- });update();return stack(title('Предоставить доступ','Выберите только те утверждения, которыми хотите поделиться.'),r.notice?message(r.notice,'error'):null,form);
+ });update();return stack(title('Предоставить доступ','Выберите только те утверждения, которыми хотите поделиться.'),r.copySource?message((r.copySource.revokedNow?'Прежнее разрешение отозвано. ':'Прежнее разрешение не действует. ')+'Условия перенесены в черновик. Проверьте их и подтвердите новую выдачу.'+(r.copySource.expiryRequired?' Укажите новый срок доступа.':''),'','Новое разрешение на основе прежнего'):null,r.notice?message(r.notice,'error'):null,form);
 };
 views.confirm=async r=>{
  const d=r.draft,feedback=h('div',{class:'stack'});
@@ -248,7 +265,7 @@ views.token=async r=>{
   try{if(!navigator.clipboard?.writeText)throw new Error();await navigator.clipboard.writeText(t.value);if(tokenOnce!==t)return;t.copied=true;feedback.replaceChildren(message('Токен скопирован.','success'))}
   catch{if(tokenOnce===t)showError(feedback,'Не удалось скопировать токен. Выделите и скопируйте вручную.')}
  },{kind:'primary',iconName:'copy'});
- return h('div',{class:'stack narrow-screen'},title('Доступ предоставлен','Разрешение успешно создано. Токен показывается только сейчас.'),card(h('span',{class:'accent'},'Разрешение активно'),h('h2',{},t.recipient_name+' · '+roleLabel(t.recipient_role)),small(quantity(t.claims.length,'утверждение','утверждения','утверждений')+' · до '+date(t.expires_at)),h('strong',{},'Токен доступа'),actual,copy,feedback,message('Передайте токен самостоятельно. Он действует до срока или отзыва. Потерянный токен не восстанавливается: отзовите разрешение и выдайте новое.','','Сохраните токен перед закрытием'),btn('Закрыть и открыть разрешение',leaveToken)));
+ return h('div',{class:'stack narrow-screen'},title('Доступ предоставлен','Разрешение успешно создано. Токен показывается только сейчас.'),card(h('span',{class:'accent'},'Разрешение активно'),h('h2',{},t.recipient_name+' · '+roleLabel(t.recipient_role)),small(quantity(t.claims.length,'утверждение','утверждения','утверждений')+' · до '+date(t.expires_at)),h('strong',{},'Токен доступа'),actual,copy,feedback,message('Передайте токен самостоятельно. Он действует до срока или отзыва. Потерянный токен не восстанавливается: в карточке разрешения выберите «Перевыпустить доступ».','','Сохраните токен перед закрытием'),btn('Закрыть и открыть разрешение',leaveToken)));
 };
 function auditCard(e,consents=[],link=true){
  const c=consents.find(x=>x.id===e.consent_id);
@@ -269,14 +286,17 @@ views.permission=async r=>{
   h('div',{class:'permission-summary-details'},small('Получатель указан владельцем.'),meta([['Выдано',date(c.created_at)],...(c.revoked_at?[['Отозвано',date(c.revoked_at)]]:[]),...(c.revoke_reason?[['Причина отзыва',c.revoke_reason]]:[])])));
  const localTabs=segment([['composition','Состав'],['preview','Предпросмотр'],['history','События']],tab,x=>{r.tab=x;refresh()});
  localTabs.classList.add('permission-tabs');localTabs.setAttribute('role','group');localTabs.setAttribute('aria-label','Разделы разрешения');
- return stack(title(c.purpose,'Разрешение · условия неизменяемы'),h('div',{class:'permission-detail-layout'},h('div',{class:'permission-conditions'},details),h('div',{class:'stack permission-content'},localTabs,body),h('div',{class:'stack permission-actions'},c.status==='active'&&c.effective_status==='active'?btn('Отозвать доступ',()=>navigate(fresh('revoke',{id:c.id,reason:''})),{kind:'danger'}):null,btn('К списку разрешений',()=>navigate(fresh('access',{tab:'permissions'}),{rootNav:true})))));
+ const active=c.status==='active'&&c.effective_status==='active';
+ const recovery=active?stack(small('Токен нельзя показать повторно. Если он потерян, перевыпустите доступ.'),btn('Перевыпустить доступ',()=>navigate(fresh('revoke',{id:c.id,reason:'Потерян токен доступа',reissue:true})))):btn('Создать на основе разрешения',()=>navigate(copyBuilder(c)));
+ return stack(title(c.purpose,'Разрешение · условия неизменяемы'),h('div',{class:'permission-detail-layout'},h('div',{class:'permission-conditions'},details),h('div',{class:'stack permission-content'},localTabs,body),h('div',{class:'stack permission-actions'},recovery,active?btn('Отозвать доступ',()=>navigate(fresh('revoke',{id:c.id,reason:''})),{kind:'danger'}):null,btn('К списку разрешений',()=>navigate(fresh('access',{tab:'permissions'}),{rootNav:true})))));
 };
 views.revoke=async r=>{
  const c=await api('/api/consents/'+encodeURIComponent(r.id)),reason=input('reason',{value:r.reason||'',max:300});
  const feedback=h('div',{class:'stack'});reason.addEventListener('input',()=>{r.reason=reason.value;r.dirty=true});
- const submit=btn('Подтвердить отзыв',()=>mutate({button:submit,feedback,work:()=>api('/api/consents/'+c.id+'/revoke',{method:'POST',body:{reason:reason.value.trim()||null}}),success:()=>afterMutation(fresh('permission',{id:c.id,tab:'composition'})),check:'access'}),{kind:'danger',disabled:r.unknown||c.status==='revoked'});
+ const submit=btn(r.reissue?'Отозвать и подготовить новое':'Подтвердить отзыв',()=>mutate({button:submit,feedback,work:()=>api('/api/consents/'+c.id+'/revoke',{method:'POST',body:{reason:reason.value.trim()||null}}),success:()=>r.reissue?openReplacement(c,{revokedNow:true}):afterMutation(fresh('permission',{id:c.id,tab:'composition'})),check:'access'}),{kind:'danger',disabled:r.unknown||c.status==='revoked'});
  if(r.unknown)feedback.append(message(UNKNOWN,'error'),btn('Проверить список',()=>checkList('access')));
- return h('div',{class:'stack narrow-screen'},title('Отозвать доступ','Это действие прекращает дальнейшее чтение контекста по токену.'),card(status(c.effective_status),h('h2',{},c.recipient_name+' · '+roleLabel(c.recipient_role)),h('p',{},c.purpose),small(quantity(c.claims.length,'утверждение','утверждения','утверждений')+' · до '+date(c.expires_at)),field('Причина отзыва (необязательно)',reason),message('Отзыв не удалит уже полученные копии. Условия разрешения и журнал останутся доступны вам.','error','Важно'),feedback,submit,btn('Отмена',()=>back())));
+ const closed=r.reissue&&c.status==='revoked';
+ return h('div',{class:'stack narrow-screen'},title(r.reissue?'Перевыпустить доступ':'Отозвать доступ',r.reissue?'Потерянный токен не восстанавливается. Для нового токена необходимо выдать новое разрешение.':'Это действие прекращает дальнейшее чтение контекста по токену.'),card(status(c.effective_status),h('h2',{},c.recipient_name+' · '+roleLabel(c.recipient_role)),h('p',{},c.purpose),small(quantity(c.claims.length,'утверждение','утверждения','утверждений')+' · до '+date(c.expires_at)),closed?message('Прежнее разрешение уже отозвано. Можно подготовить новый черновик.'):field('Причина отзыва (необязательно)',reason),message(r.reissue?'Старый токен перестанет действовать. Затем мы перенесём условия в черновик; до подтверждения новой выдачи доступ будет закрыт.':'Отзыв не удалит уже полученные копии. Условия разрешения и журнал останутся доступны вам.','error','Важно'),r.reissue?small('Ранее сохранённые получателем копии не удаляются. История прежнего разрешения сохранится.'):null,feedback,closed?btn('Подготовить новое разрешение',()=>openReplacement(c,{revokedNow:true}),{kind:'primary'}):submit,btn('Отмена',()=>back())));
 };
 views.audit=async r=>{
  const consents=await api('/api/consents?status=all');

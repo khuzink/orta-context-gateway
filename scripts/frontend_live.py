@@ -9,7 +9,7 @@ import os
 import sys
 import subprocess
 from pathlib import Path
-from datetime import datetime, timedelta
+from datetime import datetime, timedelta, timezone
 from urllib.parse import urlsplit
 import httpx
 from dotenv import load_dotenv
@@ -274,6 +274,67 @@ def live(browser, base, secrets, width, height, theme):
         assert types==["read_denied","revoked","read_allowed","read_allowed","granted"], types
         print(f"PASS {theme}: A11–A13 projection, empty projection, revoke/deny, five audit events",flush=True)
 
+        # Lost token: explicit revoke, prefilled draft, and a distinct new grant.
+        old_purpose = "Перевыпуск учебного доступа " + theme
+        old_name = "Учебный ментор " + theme
+        keep = api.post("/api/claims",json={"category":"goal","text":"Сохранить в составе "+theme})
+        drop = api.post("/api/claims",json={"category":"context","text":"Исключить архив "+theme})
+        assert keep.status_code==201 and drop.status_code==201
+        keep,drop=keep.json(),drop.json()
+        until=(datetime.now(timezone.utc)+timedelta(days=5)).replace(second=0,microsecond=0)
+        old_response=api.post("/api/consents",json={"recipient_name":old_name,"recipient_role":"mentor",
+            "purpose":old_purpose,"expires_at":until.isoformat(),"claims":[
+            {"id":x["id"],"revision":x["revision"]} for x in [keep,drop]]})
+        assert old_response.status_code==201
+        old=old_response.json();old_token=old["consent_token"];old_id=old["id"]
+        assert api.post("/api/claims/"+drop["id"]+"/archive").status_code==200
+        click(page,"Доступ");click(page,"Разрешения")
+        page.locator(".permission-card").filter(has_text=old_purpose).get_by_role("button",name="Открыть разрешение").click()
+        heading(page,old_purpose)
+        click(page,"Перевыпустить доступ");heading(page,"Перевыпустить доступ")
+        screen(page,"A11-reissue",theme);reflow(page,width,height)
+        click(page,"Отмена");heading(page,old_purpose)
+        assert api.get("/api/consents/"+old_id).json()["effective_status"]=="active"
+        click(page,"Перевыпустить доступ");heading(page,"Перевыпустить доступ")
+        click(page,"Отозвать и подготовить новое");heading(page,"Предоставить доступ")
+        assert api.get("/api/consents/"+old_id).json()["effective_status"]=="revoked"
+        assert len([c for c in api.get("/api/consents?status=all").json() if c["purpose"]==old_purpose])==1
+        recipient.get_by_label("Токен доступа").fill(old_token);click(recipient,"Открыть контекст")
+        expect(recipient.get_by_role("alert")).to_contain_text("отозвал доступ")
+        expect(page.get_by_label("Получатель",exact=True)).to_have_value(old_name)
+        expect(page.get_by_label("Роль",exact=True)).to_have_value("mentor")
+        expect(page.get_by_label("Цель предоставления")).to_have_value(old_purpose)
+        expect(page.get_by_label("Доступ до")).to_have_value(until.strftime("%Y-%m-%dT%H:%M"))
+        expect(page.locator(".checkbox-row input:checked")).to_have_count(1)
+        expect(page.locator(".checkbox-row").filter(has_text=keep["text"]).locator("input")).to_be_checked()
+        expect(page.locator(".checkbox-row").filter(has_text=drop["text"])).to_have_count(0)
+        expect(page.get_by_role("alert")).to_contain_text("Недоступные утверждения исключены")
+        screen(page,"A07-reissue",theme);reflow(page,width,height)
+        # Resume from the historical card if the draft is abandoned.
+        click(page,"Отмена");heading(page,old_purpose)
+        expect(page.locator(".status.revoked").first).to_be_visible()
+        click(page,"Создать на основе разрешения");heading(page,"Предоставить доступ")
+        expect(page.locator(".checkbox-row input:checked")).to_have_count(1)
+        click(page,"Проверить состав");heading(page,"Проверьте разрешение")
+        click(page,"Предоставить доступ");heading(page,"Доступ предоставлен")
+        new_token=page.locator(".token").inner_text()
+        assert len(new_token)==43 and new_token!=old_token
+        versions=[c for c in api.get("/api/consents?status=all").json() if c["purpose"]==old_purpose]
+        assert len(versions)==2
+        new=next(c for c in versions if c["id"]!=old_id)
+        assert new["effective_status"]=="active"
+        assert datetime.fromisoformat(new["expires_at"])==until
+        assert [c["id"] for c in api.get("/api/consents/"+new["id"]).json()["claims"]]==[keep["id"]]
+        assert [a["event_type"] for a in api.get("/api/consents/"+old_id+"/audit").json()]==["read_denied","revoked","granted"]
+        assert [a["event_type"] for a in api.get("/api/consents/"+new["id"]+"/audit").json()]==["granted"]
+        click(page,"Закрыть и открыть разрешение");click(page,"Закрыть без сохранения")
+        heading(page,old_purpose)
+        recipient.get_by_label("Токен доступа").fill(new_token);click(recipient,"Открыть контекст")
+        heading(recipient,old_purpose)
+        expect(recipient.get_by_text(keep["text"],exact=True)).to_be_visible()
+        expect(recipient.get_by_text(drop["text"],exact=True)).to_have_count(0)
+        print(f"PASS {theme}: lost token reissue, cancel, copy, exclude archive, old token denied, new grant and audit",flush=True)
+
         # Isolation and in-memory session lifetime.
         page.get_by_role("button",name="Профиль Анна").click()
         click(page,"Выйти из аккаунта"); heading(page,"Войти в ORTA")
@@ -291,7 +352,7 @@ def live(browser, base, secrets, width, height, theme):
         recipient.reload(); heading(recipient,"Предоставленный контекст")
         for p in [page,recipient]:
             assert not p.evaluate("localStorage.length || sessionStorage.length || document.cookie.length")
-        assert all(u.startswith(base+"/") and token not in u for u in urls)
+        assert all(u.startswith(base+"/") and all(secret not in u for secret in (token,old_token,new_token)) for u in urls)
         assert not errors
         print(f"PASS {theme}: owner isolation, reload/secret clearance, local-only requests, responsive 320–1440",flush=True)
     finally:
