@@ -182,3 +182,23 @@ dialog .stack{gap:14px}
  .claims-list .compact{grid-template-columns:minmax(0,1fr) auto;grid-template-areas:"category action" "text action" "state action"}
  .permissions-list .permission-card{grid-template-columns:minmax(0,1fr) minmax(0,1fr);grid-template-areas:"name status" "purpose expiry" "action action"}
 }
+
+/* Post-acceptance UX refinements: local scope, compact disclosure and profile placement. */
+.permission-summary-card{display:block;padding:0}
+.permission-summary{display:grid;gap:7px;list-style:none;cursor:pointer;padding:12px;min-height:44px;border-radius:var(--r)}
+.permission-summary::-webkit-details-marker{display:none}
+.permission-summary-top,.permission-summary-bottom{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap}
+.permission-summary-top>strong{font-size:16px;min-width:0;flex:1}
+.permission-summary-top>.status{padding-inline:10px}
+.permission-summary-bottom>.small{flex:1;min-width:0}
+.permission-summary-toggle{display:inline-flex;align-items:center;gap:4px;color:var(--accent);font-size:12px;font-weight:600;white-space:nowrap}
+.permission-summary-toggle .icon{width:16px;height:16px}
+.permission-summary-card[open] .permission-summary-toggle .icon{transform:rotate(180deg)}
+.permission-summary-details{padding:12px;border-top:1px solid var(--border);display:grid;gap:8px}
+.permission-summary-card:not([open]) .permission-summary-details{display:none}
+.permission-tabs{gap:0;border-bottom:1px solid var(--border);background:transparent}
+.permission-tabs button{border-radius:0;background:transparent;min-height:44px;border-bottom:3px solid transparent;margin-bottom:-1px}
+.permission-tabs button[aria-pressed=true]{background:transparent;color:var(--accent);border-bottom-color:var(--accent)}
+@media(max-width:767px){
+ .profile-dialog{margin:auto;width:min(calc(100% - 32px),400px);max-width:none;border-radius:16px}
+}

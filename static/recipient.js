@@ -2,7 +2,7 @@ import {h,btn,card,stack,actions,segment,field,input,title,header,notice,workspa
 import {request,errorText} from './js/api.js';
 const root=document.querySelector('#app');
 let token=null,controller=null,epoch=0,projection=null,mode='list';
-function mount(main,detail=false){root.replaceChildren(header({detail:detail?'Контекст':null,context:'Просмотр специалиста',back:close}),notice(),main);if(detail){const heading=main.querySelector('h1')||main;heading.tabIndex=-1;heading.focus({preventScroll:true})}}
+function mount(main,detail=false){root.replaceChildren(header({context:'Просмотр специалиста'}),notice(),main);if(detail){const heading=main.querySelector('h1')||main;heading.tabIndex=-1;heading.focus({preventScroll:true})}}
 function clear(){epoch++;controller?.abort();controller=null;token=null;projection=null;mode='list';root.replaceChildren()}
 function close(){clear();entry();document.querySelector('input')?.focus()}
 function entry(error=''){
@@ -16,7 +16,7 @@ function entry(error=''){
 async function read(){
  if(!token)return close();
  controller?.abort();controller=new AbortController();const current=++epoch;projection=null;
- mount(workspace(title('Предоставленный контекст'),loading('Получаем контекст…'),btn('Закрыть',close,{full:true})),true);
+ mount(workspace(title('Предоставленный контекст'),loading('Получаем контекст…'),btn('Завершить просмотр',close,{full:true})),true);
  try{
   const data=await request('/api/projection',{token,signal:controller.signal});
   if(current!==epoch)return;
@@ -28,7 +28,7 @@ async function read(){
   if(current!==epoch)return;
   if(DENIAL[e.code]||e.status===401||e.status===403){clear();entry(DENIAL[e.code]||'Доступ недоступен.');root.querySelector('input')?.focus();return;}
   // No records are retained after a failed refresh.
-  mount(workspace(title('Не удалось получить контекст'),message(errorText(e),'error'),actions(btn('Повторить чтение',read,{kind:'primary'}),btn('Закрыть',close))),true);
+  mount(workspace(title('Не удалось получить контекст'),message(errorText(e),'error'),actions(btn('Повторить чтение',read,{kind:'primary'}),btn('Завершить просмотр',close))),true);
  }
 }
 function showProjection(){
@@ -45,7 +45,7 @@ function showProjection(){
  const list=stack(h('div',{class:'row spread'},h('h2',{},'Утверждения'),small(quantity(records.length,'запись','записи','записей'))),
  segment([['list','Список'],['category','По категориям']],mode,x=>{mode=x;showProjection();root.querySelector('.segment button[aria-pressed=true]')?.focus({preventScroll:true})}),contents);
  const boundaries=card(h('h3',{},'Границы интерпретации'),projection.boundaries.map(b=>h('p',{class:'boundaries muted'},b)));
- const main=workspace(h('span',{class:'accent'},'Контекст получен'),title(c.purpose),actions(btn('Обновить',read),btn('Закрыть',close)),h('div',{class:'recipient-layout'},conditions,list,boundaries));main.classList.add('recipient-workspace');mount(main,true);
+ const main=workspace(h('span',{class:'accent'},'Контекст получен'),title(c.purpose),actions(btn('Обновить',read),btn('Завершить просмотр',close)),small('После завершения просмотра для повторного чтения потребуется токен.'),h('div',{class:'recipient-layout'},conditions,list,boundaries));main.classList.add('recipient-workspace');mount(main,true);
 }
 window.addEventListener('pagehide',clear);
 window.addEventListener('pageshow',e=>{if(e.persisted)close()});

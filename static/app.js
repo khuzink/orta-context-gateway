@@ -259,9 +259,17 @@ views.permission=async r=>{
  const c=await api('/api/consents/'+encodeURIComponent(r.id)),tab=r.tab||'composition';
  let body;
  if(tab==='preview'){const p=await api('/api/consents/'+c.id+'/projection-preview');body=stack(h('h2',{},'Доступно сейчас · '+p.claims.length),muted('Предпросмотр владельца. Не создаёт событие чтения в журнале.'),p.active?(p.claims.length?p.claims.map(x=>record(x)):message('Нет доступных утверждений.')):message(DENIAL[p.status]||'Доступ закрыт.'))}
- else if(tab==='history'){const a=await api('/api/consents/'+c.id+'/audit?limit=50');body=stack(h('h2',{},'История'),a.length?a.map(e=>auditCard(e,[c],false)):message('Событий пока нет.'))}
+ else if(tab==='history'){const a=await api('/api/consents/'+c.id+'/audit?limit=50');body=stack(h('h2',{},'События разрешения'),muted('Только события этого разрешения.'),a.length?a.map(e=>auditCard(e,[c],false)):message('Событий пока нет.'))}
  else body=stack(h('h2',{},'Состав · '+c.claims.length),small('История связей. Показаны текущие редакции, а не снимок исходного текста.'),c.claims.map(x=>card(status(x.status),record(x,{revision:true}),btn('Открыть утверждение',()=>navigate(fresh('claim',{id:x.id,section:'access'}))))));
- return stack(title(c.purpose,'Разрешение · условия неизменяемы'),h('div',{class:'permission-detail-layout'},h('div',{class:'permission-conditions'},card(status(c.effective_status),h('h2',{},c.recipient_name+' · '+roleLabel(c.recipient_role)),small('Получатель указан владельцем. Личность не подтверждена.'),meta([['Действует до',date(c.expires_at)],['Выдано',date(c.created_at)],...(c.revoked_at?[['Отозвано',date(c.revoked_at)]]:[]),...(c.revoke_reason?[['Причина отзыва',c.revoke_reason]]:[])]))),h('div',{class:'stack permission-content'},segment([['composition','Состав'],['preview','Предпросмотр'],['history','История']],tab,x=>{r.tab=x;refresh()}),body),h('div',{class:'stack permission-actions'},c.status==='active'&&c.effective_status==='active'?btn('Отозвать доступ',()=>navigate(fresh('revoke',{id:c.id,reason:''})),{kind:'danger'}):null,btn('К списку разрешений',()=>navigate(fresh('access',{tab:'permissions'}),{rootNav:true})))));
+ const details=h('details',{class:'card permission-summary-card',open:r.conditionsOpen??matchMedia('(min-width: 768px)').matches,on:{toggle:e=>{r.conditionsOpen=e.currentTarget.open}}},
+  h('summary',{class:'permission-summary'},
+   h('span',{class:'permission-summary-top'},h('strong',{},c.recipient_name+' · '+roleLabel(c.recipient_role)),status(c.effective_status)),
+   h('span',{class:'small'},'Личность не подтверждена'),
+   h('span',{class:'permission-summary-bottom'},h('span',{class:'small'},'До '+date(c.expires_at)),h('span',{class:'permission-summary-toggle'},'Условия',icon('chevron-down')))),
+  h('div',{class:'permission-summary-details'},small('Получатель указан владельцем.'),meta([['Выдано',date(c.created_at)],...(c.revoked_at?[['Отозвано',date(c.revoked_at)]]:[]),...(c.revoke_reason?[['Причина отзыва',c.revoke_reason]]:[])])));
+ const localTabs=segment([['composition','Состав'],['preview','Предпросмотр'],['history','События']],tab,x=>{r.tab=x;refresh()});
+ localTabs.classList.add('permission-tabs');localTabs.setAttribute('role','group');localTabs.setAttribute('aria-label','Разделы разрешения');
+ return stack(title(c.purpose,'Разрешение · условия неизменяемы'),h('div',{class:'permission-detail-layout'},h('div',{class:'permission-conditions'},details),h('div',{class:'stack permission-content'},localTabs,body),h('div',{class:'stack permission-actions'},c.status==='active'&&c.effective_status==='active'?btn('Отозвать доступ',()=>navigate(fresh('revoke',{id:c.id,reason:''})),{kind:'danger'}):null,btn('К списку разрешений',()=>navigate(fresh('access',{tab:'permissions'}),{rootNav:true})))));
 };
 views.revoke=async r=>{
  const c=await api('/api/consents/'+encodeURIComponent(r.id)),reason=input('reason',{value:r.reason||'',max:300});
@@ -277,7 +285,7 @@ views.audit=async r=>{
  const data=await api('/api/audit?'+params);
  function change(){r.event=event.value;r.consent=consent.value;r.offset=0;refresh()}
  event.addEventListener('change',change);consent.addEventListener('change',change);
- return stack(title('История доступа','События ваших разрешений.'),h('div',{class:'actions'},field('События',event),field('Разрешения',consent)),h('h2',{},quantity(data.length,'событие','события','событий')+(offset?' · с '+(offset+1):'')),data.length?data.map(e=>auditCard(e,consents)):message('Нет событий по выбранным условиям.'),actions(offset?btn('Предыдущие',()=>{r.offset=Math.max(0,offset-50);refresh()}):null,data.length===50?btn('Следующие',()=>{r.offset=offset+50;refresh()}):null));
+ return stack(title('История доступа','События всех ваших разрешений. Можно отфильтровать по конкретному разрешению.'),h('div',{class:'actions'},field('События',event),field('Разрешения',consent)),h('h2',{},quantity(data.length,'событие','события','событий')+(offset?' · с '+(offset+1):'')),data.length?data.map(e=>auditCard(e,consents)):message('Нет событий по выбранным условиям.'),actions(offset?btn('Предыдущие',()=>{r.offset=Math.max(0,offset-50);refresh()}):null,data.length===50?btn('Следующие',()=>{r.offset=offset+50;refresh()}):null));
 };
 window.addEventListener('pagehide',clearAll);
 window.addEventListener('pageshow',e=>{if(e.persisted){clearAll();login()}});
