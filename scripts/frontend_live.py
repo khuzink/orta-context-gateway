@@ -233,7 +233,8 @@ def live(browser, base, secrets, width, height, theme):
         page.get_by_role("navigation",name="Разделы").get_by_role("button",name="История",exact=True).click(); heading(page,"История доступа")
         page.get_by_label("Разрешения").select_option(cid)
         heading(page,"История доступа")
-        expect(page.get_by_text("Доступ отозван",exact=True)).to_be_visible()
+        heading(page,"5 событий")
+        expect(page.locator(".card").filter(has_text=purpose).get_by_role("heading",name="Доступ отозван",exact=True)).to_be_visible()
         screen(page,"A12",theme); reflow(page,width,height)
         types=[a["event_type"] for a in api.get("/api/consents/"+cid+"/audit").json()]
         assert types==["read_denied","revoked","read_allowed","read_allowed","granted"], types

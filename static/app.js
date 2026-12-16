@@ -214,7 +214,7 @@ views.builder=async r=>{
   return h('label',{class:'checkbox-row'},checked,h('span',{},h('strong',{class:'accent small'},CATEGORIES[c.category]||c.category),h('span',{class:'claim-text'},c.text)));
  }):muted('Нет активных утверждений.'),create,limitHint);
  claims.classList.add('builder-claims');
- const review=btn('Проверить состав',null,{kind:'primary',type:'submit'});const foot=h('section',{class:'builder-footer'},count,muted('Проверьте точный состав и условия перед выдачей.'),feedback,review,btn('Отмена',()=>back()));
+ const review=btn('Проверить состав',null,{kind:'primary',type:'submit'});const foot=h('section',{class:'builder-footer'},count,muted('Проверьте точный состав и условия перед выдачей.'),feedback,h('div',{class:'builder-actions'},review,btn('Отмена',()=>back())));
  const form=h('form',{class:'grid-two builder-form'},fields,claims,foot);form.addEventListener('input',change);form.addEventListener('change',change);
  form.addEventListener('submit',e=>{
   e.preventDefault();change();const until=new Date(d.expires);

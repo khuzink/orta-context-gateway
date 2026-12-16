@@ -143,3 +143,13 @@ dialog .stack{gap:14px}
  .notice{font-size:11px;padding:12px 8px}
 }
 @media(max-width:350px){.nav{gap:4px;padding-inline:12px}.nav button{font-size:11px}}
+
+/* The three-part permission tab bar must not split a word mid-label. */
+.segment:has(>button:nth-child(3)) button{font-size:12px;white-space:nowrap;padding-inline:4px}
+@media(max-width:350px){.segment:has(>button:nth-child(3)) button{font-size:11px}}
+.builder-actions{display:grid;gap:8px}
+@media(min-width:768px){
+ .builder-form .builder-footer .builder-actions{display:flex;flex-direction:row-reverse}
+ .builder-form .builder-actions .btn.primary{flex:2 1 0}
+ .builder-form .builder-actions .btn.secondary{flex:1 1 0}
+}
