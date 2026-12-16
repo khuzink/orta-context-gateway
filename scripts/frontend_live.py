@@ -333,6 +333,21 @@ def live(browser, base, secrets, width, height, theme):
         heading(recipient,old_purpose)
         expect(recipient.get_by_text(keep["text"],exact=True)).to_be_visible()
         expect(recipient.get_by_text(drop["text"],exact=True)).to_have_count(0)
+        # Completing a read must never revoke the grant: re-enter the exact same
+        # token, without the owner issuing anything again.
+        requests_before_close=len([u for u in urls if "/api/" in u])
+        click(recipient,"Завершить просмотр")
+        heading(recipient,"Предоставленный контекст")
+        expect(recipient.get_by_label("Токен доступа")).to_have_value("")
+        expect(recipient.get_by_text(keep["text"],exact=True)).to_have_count(0)
+        assert len([u for u in urls if "/api/" in u])==requests_before_close
+        assert api.get("/api/consents/"+new["id"]).json()["effective_status"]=="active"
+        recipient.get_by_label("Токен доступа").fill(new_token)
+        click(recipient,"Открыть контекст")
+        heading(recipient,old_purpose)
+        expect(recipient.get_by_text(keep["text"],exact=True)).to_be_visible()
+        assert [a["event_type"] for a in api.get("/api/consents/"+new["id"]+"/audit").json()]==["read_allowed","read_allowed","granted"]
+        print(f"PASS {theme}: same token works after completing viewing; no revoke request",flush=True)
         print(f"PASS {theme}: lost token reissue, cancel, copy, exclude archive, old token denied, new grant and audit",flush=True)
 
         # Isolation and in-memory session lifetime.
