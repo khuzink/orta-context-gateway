@@ -1,29 +1,16 @@
-# Работа с AI — ORTA Context Gateway Educational Edition
+# Работа с AI
 
-Актуализация: 18.12.2026. Проверенный срез приложения: [5d5c554](https://github.com/khuzink/orta-context-gateway/tree/5d5c554339be872f96a6d72caeca1c995ea77140). Цель — требования п. 9.1 ТЗ и раздела 6 чек-листа курса: что попросили, что получили, как проверили, что изменилось. AI использовался для разработки и ревью; пользователь определял требования, согласовывал архитектуру, проверял результат и принимал изменения. AI не является функцией учебного приложения.
+Инструмент — Cursor: реализация шла облачными сессиями, коммиты в `git log` подписаны `Cursor Agent`. Код фаз 1–2 собран по замороженному ТЗ v1.2.1 (`docs/ORTA_Context_Gateway_TZ_v1.2.1.md`, в репозиторий добавлен коммитом [`abb4e36`](https://github.com/khuzink/orta-context-gateway/commit/abb4e36fe42ac386afa1722d311533c8062242bb)). Задание, с которого начался код, — промпт №10 журнала ниже.
 
-## 1. Оригинальные задания на backend и результаты — восстановлены из журнала Cursor
+Ответы сверялись запуском, а не приёмом текста модели: `pytest` на PostgreSQL 16 в базе `orta_test`, `EXPLAIN (ANALYZE, BUFFERS)` до и после индекса, сравнение JSON-снимков миграции и backup/restore, прогон GitHub Actions там, где он записан в журнале. Полная выгрузка чата от 12.12.2026 лежит в [`docs/evidence/ai_work_log.md`](evidence/ai_work_log.md). Поля «что вернул AI» ниже взяты из этой выгрузки (что сделано, чем проверено, что изменилось). Отдельной дословной реплики модели в выгрузке нет.
 
-**Источник:** переданный студентом 18.12.2026 файл `ai_work_log.md`, составленный Cursor по истории диалога с первого сообщения, вложениям, истории коммитов и журналам прогонов. В нём 14 пронумерованных этапов. Ниже дословно воспроизведены блоки отправленных запросов №10–14 из этого файла; №10 и №11 были переданы агенту **как вложенные файлы**, а не текстовые сообщения. Это объясняет, почему первоначальный текст не находился в обычном сообщении. Сам журнал — ретроспективная выгрузка агента; исходная переписка не проверялась независимо построчно. Ключевые коммиты, описания PR и фактические журналы тестов дополнительно сверены с GitHub.
+Роль аудита выполнили внешние ревью: промпты 2, 4 и 6 (текст ТЗ) и промпты 11 и 12 (код PR #1). Замечание R-01 из промпта 11 подтверждено RED-тестом `test_projection_auth_is_not_stale_after_claim_lock_wait` на PostgreSQL 16: до правки проекция отвечала `200` с текстом `Edited after expiry`, после правки порядка блокировок — `403 permission_expired` и `records: []`.
 
-Шаблоны §9.2–9.3 в [ТЗ v1.2.1](ORTA_Context_Gateway_TZ_v1.2.1.md) не подменяют реально отправленные задания. Ранняя фраза в исторической записи о том, что именно эти шаблоны отдельно не отправлялись, остаётся верной; последующие запросы №10 и №11 отличались от шаблонов.
+Ниже два самых содержательных промпта выгрузки. Текст каждого приведён дословно. Сразу под ним отмечено, какие абзацы этого текста задают контекст, требования, ограничения и критерии результата.
 
-### 1.1. Предварительная работа с AI: требования и ревью ТЗ
+## Промпт 1. Реализация (№10 выгрузки)
 
-По журналу Cursor, 12.12.2026 до старта разработки были следующие итерации (сводка, не дословные запросы):
-
-| Запросы из журнала | Результат |
-| --- | --- |
-| №1–3, 09:33–09:53 | Сформулировано ТЗ v1.0; передано независимое ревью v1.0; согласована и собрана v1.1. Уточнены хэш токена и Bearer, неизменяемость разрешений, блокировки и семь инвариантов. |
-| №4–5, 10:13–10:14 | Сопоставлены варианты v1.1 и консолидирована v1.2. Введены claims.revision, составные FK, fail-closed по granted, отдельная роль БД, JSON-снимки. |
-| №6–7, 11:01–11:07 | Ревью тестовых сценариев; студент оставил инженерные инварианты и согласовал точечную v1.2.1. |
-| №8–9, 11:52–11:53 | Согласованы и внесены замечания E-11–E-14, синхронизированы тестовые блоки; спецификация зафиксирована. |
-
-Репозиторий подтверждает наличие итоговой [спецификации](ORTA_Context_Gateway_TZ_v1.2.1.md) и [журнала errata](SPEC_ERRATA.md). О промежуточных проверках ТЗ на PostgreSQL до создания репозитория сообщает исторический журнал Cursor; они не переименованы в тесты итогового приложения.
-
-### 1.2. Промпт реализации ядра (№10, 12.12.2026, 12:53 (UTC+3))
-
-Передан как файл; обычного текстового сообщения не было. Дословно:
+Дата в выгрузке: 12.12.2026, 12:53 (UTC+3). Своего текста у сообщения не было: это вложенный файл. Автор текста файла: `<впишите: я / ChatGPT / совместно>`.
 
 ```text
 Согласовано. Начинай фазы 1–2: база данных и backend, не дожидаясь макетов интерфейса.
@@ -68,17 +55,37 @@
 UI-зависимые проверки пока обозначай как ожидающие реализации интерфейса, а не как пройденные.
 ```
 
-**Ответ AI:** фактический результат оформлен [PR #1](https://github.com/khuzink/orta-context-gateway/pull/1). Дословный фрагмент описания PR от агента:
+### Где в этом тексте контекст, требования, ограничения и критерии
 
-> Phases 1–2 of ORTA Context Gateway (spec v1.2.1): PostgreSQL 16 schema and least-privilege role, FastAPI backend, tests 1–8, backup/restore, and the 300k audit `EXPLAIN`. The final screens are not included; Figma mockups are still pending.
+Цитаты ниже — куски того же текста, без перефразирования.
 
-> `pytest -v -rs tests/` — **72 passed, 0 skipped**.
+| Часть | Где в тексте |
+| --- | --- |
+| Контекст | «Согласовано. Начинай фазы 1–2: база данных и backend, не дожидаясь макетов интерфейса.» «Перед реализацией: зафиксируй консолидированный контракт ТЗ.» Заголовок блока «Для независимости будущего frontend:». |
+| Требования | Блок «Обязательные архитектурные решения:» (десять пунктов, от пяти таблиц и семи инвариантов до исправления дефектов тестов). Пункты 1–6 про API для будущего интерфейса. «Создай отдельный репозиторий khuzink/orta-context-gateway. Сохраняй этапы реализации отдельными коммитами.» «Для каждого этапа фиксируй реализованные требования, результаты тестов, обнаруженные дефекты, исправления и открытые вопросы.» |
+| Ограничения | Блок «Границы самостоятельной разработки:»: не делать окончательный UI до макетов Figma; не выбирать навигацию, дизайн и терминологию; Swagger и временные формы допустимы; предметную модель и скоуп без согласования не расширять. |
+| Критерии результата | «После завершения backend предоставь ссылку на репозиторий, OpenAPI-спецификацию, инструкции запуска, отчёт о тестировании и перечень ограничений для интеграции frontend.» «UI-зависимые проверки пока обозначай как ожидающие реализации интерфейса, а не как пройденные.» |
 
-**Проверка результата и изменения:** [коммит a119cfe](https://github.com/khuzink/orta-context-gateway/commit/a119cfe0e8cea952c0f09fae850893de3a411b60) содержит [исторический pytest-лог: 72 passed in 30.97s](https://github.com/khuzink/orta-context-gateway/blob/a119cfe0e8cea952c0f09fae850893de3a411b60/docs/evidence/pytest_all.txt), снимки, дамп, EXPLAIN и отчёт. E-16/E-18/E-19, ошибки типизации JSONB и middleware отражены в [SPEC_ERRATA](SPEC_ERRATA.md) / [STAGE_LOG](STAGE_LOG.md): фикстура scope, пересекающиеся CHECK, открытые сессии при восстановлении, явные типы SQL, корректная обработка отказов. Миграция и restore дали IDENTICAL; на 300 208 строках план сменился с Parallel Seq Scan + Sort на Index Scan (14.245 → 0.107 мс в конкретном прогоне). Эти результаты — исторический этап, не итоговый счётчик тестов.
+### Что просили, что вернул AI, чем проверено, что изменилось
 
-### 1.3. Промпт независимого аудита и исправления (№11, 12.12.2026, 15:14 (UTC+3))
+Просили начать фазы 1–2 (база и backend) по консолидированному контракту ТЗ, с перечисленными архитектурными решениями и чтениями для будущего интерфейса, отдельным репозиторием и отдельными коммитами на этап. Окончательный интерфейс просили не делать.
 
-Передан вложенным файлом — ревью на коммите a119cfe. Дословно:
+По выгрузке AI создал публичный репозиторий `khuzink/orta-context-gateway`. Старт в журнале привязан к двум подтверждениям в карточках: «Да, запускай разработку фаз 1–2 в khuzink/orta-context-gateway» (12:56 и 12:58). Работа оформлена в [PR #1](https://github.com/khuzink/orta-context-gateway/pull/1) четырьмя коммитами этапов. `git diff --stat 05500d3..a119cfe` даёт те же 73 файла, что названы в выгрузке.
+
+| Коммит | Что вошло |
+| --- | --- |
+| [`5223e28`](https://github.com/khuzink/orta-context-gateway/commit/5223e2841d9e39f746669edbbcf2dbbf510c4aef) | Схема, роли, миграции `001` и `002`, seed, снимки, Docker |
+| [`829902f`](https://github.com/khuzink/orta-context-gateway/commit/829902f95ff7d65a5a31ce6d3e339230193ae90d) | FastAPI, OpenAPI, технические страницы |
+| [`a26ea54`](https://github.com/khuzink/orta-context-gateway/commit/a26ea5440055f90ff1ff1350f8a6ffeea71e25f3) | Тесты 1–8, backup/restore, генератор нагрузки |
+| [`a119cfe`](https://github.com/khuzink/orta-context-gateway/commit/a119cfe0e8cea952c0f09fae850893de3a411b60) | README, схема, отчёты, учебный дамп, `EXPLAIN` |
+
+Проверка по выгрузке и по файлам этого коммита `a119cfe`: `pytest -v -rs tests/` на PostgreSQL 16 в `orta_test` — `72 passed`, 0 skipped, 0 failed, `72 passed in 30.97s` в `docs/evidence/pytest_all.txt` того коммита. `EXPLAIN (ANALYZE, BUFFERS)` на 300 208 событиях аудита: до индекса `Parallel Seq Scan` + `Sort`, 14.245 ms (`docs/evidence/explain_before.txt`); после `idx_audit_consent_created` — `Index Scan`, 0.107 ms (`docs/evidence/explain_after.txt`, `docs/PERFORMANCE.md`). Diff миграции `002` и backup/restore — `IDENTICAL`. `grep` секретов по `docs/evidence/` в выгрузке записан как чистый.
+
+По итогам прогона в том же PR исправлены дефекты, которые выгрузка относит к `docs/SPEC_ERRATA.md` и `docs/STAGE_LOG.md`: `IndeterminateDatatype` при вставке событий журнала из seed и при `read_denied`; `BaseHTTPMiddleware`, из-за которого отказ проекции становился `500`; `ScopeMismatch` фикстуры `base_url` (E-16, фикстура сделана session-scoped); два CHECK сообщали не то имя ограничения в тесте 2 (E-18); `DROP DATABASE` в `restore.sh` при открытых сессиях (E-19, добавлен `pg_terminate_backend`). Отдельный RED → GREEN по именам CHECK в выгрузке: `test_db_rejects_invalid[01_status]` и `[19_event_type]`, затем `72 passed in 31.31s`. В коммите `a119cfe` сохранён итог `72 passed in 30.97s`.
+
+## Промпт 2. Проверка и исправление (№11 выгрузки)
+
+Дата в выгрузке: 12.12.2026, 15:14 (UTC+3). Своего текста у сообщения не было: это вложенный файл. Автор текста файла: `<впишите: я / ChatGPT / совместно>`.
 
 ```text
 Проведено независимое ревью PR #1 на коммите a119cfe. Основная архитектура фаз 1–2 принята. До merge необходимо устранить замечания в существующей ветке.
@@ -112,139 +119,173 @@ UI-зависимые проверки пока обозначай как ожи
 PR пока не мержить. После исправлений передать на повторное ревью.
 ```
 
-**Ответ AI (резюме фактического результата по журналу Cursor и Git):** замечания проверены и исправлены в PR #1 до его слияния. Особенно значим R-01: сначала воспроизведён детерминированный дефект, затем исправлен порядок блокировок. Точное подтверждение — [5951668](https://github.com/khuzink/orta-context-gateway/commit/5951668234bbd5609fbc24a705b3b3e886237feb), сообщение коммита:
+### Где в этом тексте контекст, требования, ограничения и критерии
 
-> Take projection locks before evaluating consent expiry.
->
-> A READ COMMITTED wait on FOR SHARE could return claim text edited after expires_at while active_now was already true.
+| Часть | Где в тексте |
+| --- | --- |
+| Контекст | «Проведено независимое ревью PR #1 на коммите a119cfe. Основная архитектура фаз 1–2 принята. До merge необходимо устранить замечания в существующей ветке.» |
+| Требования | «Приоритетные исправления:» R-01 (порядок блокировок в `projection.py`, сначала RED-тест), R-02 (без административных секретов в backend), R-03 (OpenAPI), R-04 (`active_consents` / `active_consent_count`), R-05 (CHECK журнала по типу события). Блок «Дополнительные замечания:» — Swagger и CSP, белый список `restore.sh`, снимок и дамп, зависимость от `psql`, статика, оба порядка Grant↔Archive, текст ТЗ v1.2.1 и `SPEC_ERRATA`, CI, формулировка про однократный показ токена. |
+| Ограничения | «Не меняй пользовательские сценарии и не начинай разработку финального UI.» «Исправления оформляй отдельными коммитами, сохраняя текущие 72 теста.» «Замечания, которые не подтвердятся при воспроизведении, не исправляй формально: представь доказательство отсутствия дефекта.» «PR пока не мержить.» |
+| Критерии результата | «Для выявленных дефектов предоставь RED/GREEN-доказательства, обновлённый TEST_REPORT, результаты полного прогона и OpenAPI.» «После исправлений передать на повторное ревью.» |
 
-**Проверка / изменения:** RED — HTTP 200 и изменённый после срока текст; GREEN — 403 permission_expired и records=[]. [2d912b1](https://github.com/khuzink/orta-context-gateway/commit/2d912b183163270385c6f54bac231d8c0bcec76d) добавляет регрессионные тесты на гонку, права, OpenAPI, активное раскрытие и оба порядка Grant↔Archive. [Журнал abb4e36: 79 passed in 38.70s](https://github.com/khuzink/orta-context-gateway/blob/abb4e36fe42ac386afa1722d311533c8062242bb/docs/evidence/pytest_all.txt). Результат повторного ревью — принят R-01, осталось два замечания.
+### Что просили, что вернул AI, чем проверено, что изменилось
 
-### 1.4. Запрос на закрытие остаточных замечаний (№12, 12.12.2026, 15:35 (UTC+3))
+Просили устранить замечания ревью в уже открытой ветке PR #1, не мержить PR и не начинать финальный UI. Для дефекта, который воспроизводится, просили отдельный коммит и доказательство RED → GREEN.
 
-Дословно:
+По выгрузке замечания R-01–R-05 и девять дополнительных пунктов переданы в ту же облачную сессию, в ветку [PR #1](https://github.com/khuzink/orta-context-gateway/pull/1). PR на этом шаге не мержился (слияние — позже, [`e7f3698`](https://github.com/khuzink/orta-context-gateway/commit/e7f369881e768c7740ac7a46fea4d765197e2e96)). Коммиты совпадают с `git log`:
 
-```text
-Повторное ревью коммита abb4e36 выполнено. Результаты обеих проверок GitHub Actions подтверждены независимо. Исправление R-01 принято, архитектура backend принята.
+| Коммит | Что вошло |
+| --- | --- |
+| [`5951668`](https://github.com/khuzink/orta-context-gateway/commit/5951668234bbd5609fbc24a705b3b3e886237feb) | R-01: `app/services/projection.py` |
+| [`248997e`](https://github.com/khuzink/orta-context-gateway/commit/248997ef9c18fb82a82b438e927b6ab6233feefe) | R-02: `app/config.py` |
+| [`8bca1e3`](https://github.com/khuzink/orta-context-gateway/commit/8bca1e3f63081d14caa128b44cd667dd549d9560) | R-03 и R-04: OpenAPI и сводка раскрытия |
+| [`b8506b6`](https://github.com/khuzink/orta-context-gateway/commit/b8506b69a208cd52d7582c7bf17c496c7e4e09b6) | R-05: миграция `003_audit_details_by_event.sql` |
+| [`91bd8e8`](https://github.com/khuzink/orta-context-gateway/commit/91bd8e814533264a3bf1c61891917117edfe0c76) | Статика, CSP Swagger, backup/restore |
+| [`2d912b1`](https://github.com/khuzink/orta-context-gateway/commit/2d912b183163270385c6f54bac231d8c0bcec76d) | Тесты на эти правки, включая `test_projection_auth_is_not_stale_after_claim_lock_wait` |
+| [`abb4e36`](https://github.com/khuzink/orta-context-gateway/commit/abb4e36fe42ac386afa1722d311533c8062242bb) | CI, замороженное ТЗ, обновлённые `TEST_REPORT`, `SPEC_ERRATA`, `STAGE_LOG` |
 
-Перед окончательным merge закрой два остаточных замечания:
+Проверка по выгрузке: детерминированный RED-тест R-01 на PostgreSQL 16; `test_backend_starts_without_admin_secrets`; сверка `docs/openapi.json` с `app.openapi()`; негативные вставки для CHECK `details`; полный `pytest`; GitHub Actions на `abb4e36`. В файле `docs/evidence/pytest_all.txt` коммита `abb4e36` итог — `79 passed in 38.70s`. Выгрузка записывает этот CI как зелёный.
 
-1. R-02. Сделай запуск backend без административных секретов стандартным режимом. Сейчас README и автоматическая загрузка общего .env по-прежнему передают административные реквизиты процессу приложения. Раздели runtime и административное окружение.
-2. R-05. Ужесточи CHECK-ограничения Audit Log. Запрети granted с claim_count=0, read_denied с reason=null и revoked с via=null. Учти трёхзначную логику SQL. Добавь отрицательные тесты и отдельную миграцию, не изменяя уже применённые миграции.
+R-01 подтвердился. До правки `app/services/projection.py` тот же сценарий возвращал `200` и текст `Edited after expiry` уже после `expires_at`. После смены порядка блокировок тест получает `403 permission_expired` и `records: []`. Это зафиксировано в выгрузке (раздел «Случаи RED → GREEN», пункт 2), в `docs/TEST_REPORT.md` (R-01), в `docs/STAGE_LOG.md` и в `docs/SPEC_ERRATA.md` (E-21). `docs/STAGE_LOG.md` отдельно пишет: дедлока нет, повторно прошли Grant↔Edit, Read↔Revoke, граница `expires_at` и Grant↔Archive. Фрагмент кода «до» и «после» — в разделе «Пример изменения AI».
 
-Синхронизируй README, TEST_REPORT и DB_SCHEMA с актуальной версией схемы и количеством тестов. Проверь актуальность учебного дампа после новых миграций.
+Повторное ревью коммита `abb4e36` (промпт 12) приняло R-01 и оставило два остаточных замечания, R-02 и R-05. Они закрыты следующими коммитами той же ветки, строка 12 таблицы.
 
-Выполни полный прогон тестов и CI. Не расширяй функциональность и не начинай реализацию UI.
+## Таблица остальных значимых промптов
 
-После этого считаем фазы 1–2 завершёнными.
+Номера — из [`docs/evidence/ai_work_log.md`](evidence/ai_work_log.md). Промпты 10 и 11 разобраны выше. Для вложенных файлов автор текста в выгрузке не назван.
+
+| № | тип | суть | результат |
+| --- | --- | --- | --- |
+| 1 | документация | «Согласен давай соберем тз» | Создан `ORTA_Context_Gateway_TZ.md` (v1.0) в `/workspace/orta-custdev/`. Сверка с контрактами Context Lab по тексту. DDL и тесты в журнале не запускались. Отдельного коммита в этом репозитории нет. |
+| 2 | проверка / аудит | Вложенный файл, ревью ТЗ v1.0. Автор текста: `<впишите: я / ChatGPT / совместно>` | Файлы не менялись. Замечания (хэш токена, отказ от `PATCH` разрешений, матрица блокировок, правки тестов) приняты к v1.1. |
+| 3 | исправление / документация | «Да» — выпустить v1.1 | Создан `ORTA_Context_Gateway_TZ_v1.1.md` вне этого репозитория, с инвариантами `INV-01`…`INV-07`. v1.0 не менялась. |
+| 4 | проверка / аудит | Вложенный файл, сравнение двух редакций v1.1. Автор текста: `<впишите: я / ChatGPT / совместно>` | Файлы не менялись. Анализ статический, SQL на PostgreSQL не исполнялся. Договорённость собрать v1.2 и после неё остановить расширение ТЗ. |
+| 5 | исправление / документация | «Давай соберем финальный тз» | Создан `ORTA_Context_Gateway_TZ_v1.2.md`. На PostgreSQL 16.15 выполнены DDL п. 5.2, миграция `002`, seed, `snapshot_v2.sql`, SQL чтения проекции и `generate_load.sql` (~300 тыс. событий). `pg_dump` / роль `orta_app` оставлены на реализацию. |
+| 6 | проверка / аудит | Вложенный файл, ревью ТЗ v1.2, с указанием критически отнестись к разделу про объём. Автор текста: `<впишите: я / ChatGPT / совместно>` | Файлы не менялись. Блоки 1, 2 и 4 приняты. Предложение блока 3 урезать `revision`, составные FK, fail-closed по `granted` и `orta_app` не принято. |
+| 7 | исправление / документация | «Код пока не пиши, изменения внеси удобным тебе способом» | Создан `ORTA_Context_Gateway_TZ_v1.2.1.md`. На PostgreSQL 16.15 все 33 DB-шага теста 2 дали ожидаемые ошибки: шаг 6 — `23514` (INV-07), шаг 15 — `23503` составного FK. Прикладного репозитория ещё не было. |
+| 8 | проверка / аудит | «Да есть еще соображения по тексту» и вложенный `SPEC_ERRATA` с открытыми E-11–E-14 | Файлы не менялись. E-11–E-14 и замечание про разделы 4–8 признаны обоснованными. |
+| 9 | исправление / документация | «Сделай как тебе удобнее для работы» | E-11–E-14 влиты в текст v1.2.1, рядом сохранён `SPEC_ERRATA.md` со статусом «внесено». Python-блоки ТЗ проверены синтаксически, расхождений не найдено. В этот репозиторий текст ТЗ v1.2.1 попал коммитом `abb4e36`, журнал `docs/SPEC_ERRATA.md` — коммитом `a119cfe`. |
+| 12 | исправление / документация | Повторное ревью `abb4e36`: довести R-02 (runtime без админских секретов) и R-05 (CHECK журнала и трёхзначная логика SQL), синхронизировать документы | В той же ветке PR #1: [`1dfa5ea`](https://github.com/khuzink/orta-context-gateway/commit/1dfa5eaf264e087c1e77fa5de4c49047a814d7b5) разделяет `.env` и `.env.admin`; [`f8a4d0a`](https://github.com/khuzink/orta-context-gateway/commit/f8a4d0a07181a5b55950c6da62865af85eee5818) добавляет миграцию `004`. `pytest`: `79 passed in 39.67s` (файл evidence этого коммита). Выгрузка записывает оба запуска GitHub Actions (`push` и `pull_request`) успешными. |
+| 13 | исправление / документация | После слияния PR #1 развести в README админскую и прикладную сессии, не ослабляя R-02 | [PR #2](https://github.com/khuzink/orta-context-gateway/pull/2), ветка `cursor/readme-admin-shell-0eba`, коммит [`5222511`](https://github.com/khuzink/orta-context-gateway/commit/5222511a7b29262a78485aba5e8f14090acfc052), слияние [`1a7ef33`](https://github.com/khuzink/orta-context-gateway/commit/1a7ef330d826edf11098113f08f275ce2b453e8a). На чистом томе PostgreSQL 16.16: миграции, seed, `/api/health`, `79 passed`, backup/restore `IDENTICAL`. В README добавлен `docker compose up -d --wait` и полная команда `--reset`. |
+| 14 | исправление / документация | Вложенный файл, список из 7 правок. Вступительная фраза сообщения: «Оцени еще эти и реализуй с чем согласен:». Автор текста файла: `<впишите: я / ChatGPT / совместно>` | Согласованы все 7 пунктов. [PR #3](https://github.com/khuzink/orta-context-gateway/pull/3), коммит [`6a50ca9`](https://github.com/khuzink/orta-context-gateway/commit/6a50ca9f992f4a703d90ab4b3e6167eb3ac4bf29), слияние [`54b74bf`](https://github.com/khuzink/orta-context-gateway/commit/54b74bfa2d24ccb00f88008a6f1aa4f96eb4bd5d). `pytest`: `84 passed in 40.36s` (файл evidence этого коммита). `grep -rn "72 passed"` по `docs` и `README.md` пустой. Выгрузка записывает оба CI `tests / pytest` зелёными. |
+
+Сообщения, которые выгрузка сама не включила в нумерацию (custdev-опросники, выбор учебного проекта, план разработки), в таблицу не переносились.
+
+## Пример изменения AI
+
+Случай R-01. Файл `app/services/projection.py`, тест `tests/test_06_access.py::test_projection_auth_is_not_stale_after_claim_lock_wait`. Фрагменты сняты с `git show`: «до» — файл на коммите `a119cfe` (родитель `5951668`), «после» — файл на коммите `5951668`. Тест в истории появляется следующим коммитом `2d912b1`, уже поверх этой правки. Сам падающий прогон в git отдельным коммитом не сохранён: RED и GREEN записаны в выгрузке, в `docs/TEST_REPORT.md`, в `docs/STAGE_LOG.md` и в E-21 файла `docs/SPEC_ERRATA.md`.
+
+### До (`a119cfe`)
+
+Срок и признак `active_now` считаются в `MATERIALIZED` CTE того же запроса, который ниже берёт `FOR SHARE` на утверждения. Сразу после блокировки строки согласия выполняется этот запрос, без отдельной блокировки утверждений.
+
+```python
+# Valid = granted AND active_now, both computed once (MATERIALIZED, one clock_timestamp()).
+_PROJECTION_SQL = """
+WITH auth AS MATERIALIZED (
+  SELECT c.id, c.status, c.expires_at, c.recipient_name, c.recipient_role, c.purpose,
+         EXISTS (SELECT 1 FROM audit_events g
+                  WHERE g.consent_id = c.id AND g.event_type = 'granted') AS granted,
+         (c.status = 'active' AND c.expires_at > clock_timestamp()) AS active_now
+    FROM consents c
+   WHERE c.id = %s
+)
+SELECT a.status, a.expires_at, a.recipient_name, a.recipient_role, a.purpose,
+       a.granted, a.active_now, (a.granted AND a.active_now) AS valid, r.records
+  FROM auth a
+ CROSS JOIN LATERAL (
+        SELECT coalesce(jsonb_agg(jsonb_build_object(
+                   'claim_id', s.id, 'category', s.category, 'text', s.text
+               ) ORDER BY s.id), '[]'::jsonb) AS records
+          FROM (SELECT cl.id, cl.category, cl.text
+                  FROM consent_claims cc
+                  JOIN claims cl ON cl.id = cc.claim_id AND cl.owner_id = cc.owner_id
+                 WHERE cc.consent_id = a.id
+                   AND a.granted AND a.active_now
+                   AND cl.status = 'active'
+                 ORDER BY cl.id
+                   FOR SHARE OF cl) s
+       ) r
+"""
 ```
 
-**Ответ / реализованные изменения:** [1dfa5ea](https://github.com/khuzink/orta-context-gateway/commit/1dfa5eaf264e087c1e77fa5de4c49047a814d7b5) разделил конфигурацию и запретил административные секреты в процессе приложения. [f8a4d0a](https://github.com/khuzink/orta-context-gateway/commit/f8a4d0a07181a5b55950c6da62865af85eee5818) добавил 004 без переписывания прежних миграций; выдержка из сообщения коммита:
-
-> Migration 004 rejects JSON null and a zero claim_count on grant without editing the earlier migrations. The teaching dump is rebuilt on this schema.
-
-**Проверка:** отрицательные тесты T2/T6, повторная проверка миграции и дампа; [исторический pytest-лог: 79 passed in 39.67s](https://github.com/khuzink/orta-context-gateway/blob/f8a4d0a07181a5b55950c6da62865af85eee5818/docs/evidence/pytest_all.txt). PR #1 принят и слит.
-
-### 1.5. Подготовка запуска (№13, 12.12.2026, 15:51 (UTC+3))
-
-Дословно:
-
-```text
-Фазы 1–2 приняты, PR #1 смержен в main.
-
-Устрани неблокирующее замечание к README.md.
-
-Сейчас последовательное выполнение инструкции первоначальной настройки и запуска backend в одном терминале приводит к наследованию административных переменных из .env.admin. Backend закономерно отказывается запускаться согласно реализованной защите R-02.
-
-Необходимо:
-
-1. Разделить инструкции на две терминальные сессии: административную (Docker, миграции, seed) и прикладную (FastAPI).
-2. Для запуска в одной сессии предложить безопасную альтернативу — выполнение административных команд в отдельной subshell.
-3. Проверить аналогичные инструкции для запуска тестов и восстановления из резервной копии.
-4. Проверить воспроизводимость инструкции при чистой установке и при повторном запуске.
-
-Не ослаблять защиту R-02, не изменять схему БД, API, бизнес-логику и функциональные требования.
-
-Оформить исправление отдельной веткой и небольшим PR. Обеспечить зелёный CI.
-
-Финальный UI пока не реализовывать — макеты будут переданы отдельно после согласования.
+```python
+                found = conn.execute(
+                    "SELECT id FROM consents WHERE token_hash = %s FOR SHARE",
+                    (digest,),
+                ).fetchone()
+                if found is None:
+                    raise _UnknownToken()
+                decision = conn.execute(_PROJECTION_SQL, (found["id"],)).fetchone()
 ```
 
-**Ответ AI / изменение:** [PR #2](https://github.com/khuzink/orta-context-gateway/pull/2) исправил README и restore.sh, сохранив R-02; из фактического описания PR:
+### После (`5951668`)
 
-> R-02, the schema, the API, and business logic are unchanged. No UI work.
+Сначала отдельный оператор блокирует утверждения по `id`. Запрос, который заново считает срок и читает текст, выполняется только после этой блокировки. Из выборки текста `FOR SHARE OF cl` убран.
 
-**Проверка:** описание PR #2 фиксирует чистый том и повторный запуск на PostgreSQL 16.16: `up -d --wait`, миграции 001–004, health OK, тесты, backup/restore и отказ с admin-окружением. Дефект воспроизводимости — миграции могли стартовать до готовности БД; в инструкции добавлен `--wait`. Подтверждение собственного запуска на Mac студента остаётся отдельным шагом.
+```python
+# Locks are taken in a separate statement, before this query. Under READ COMMITTED,
+# FOR SHARE that waits can return a row updated while we waited, so expires_at,
+# status, granted and the claim text must all be read only after those locks.
+_LOCK_CLAIMS_SQL = """
+SELECT cl.id
+  FROM consent_claims cc
+  JOIN claims cl ON cl.id = cc.claim_id AND cl.owner_id = cc.owner_id
+ WHERE cc.consent_id = %s
+ ORDER BY cl.id
+   FOR SHARE OF cl
+"""
 
-### 1.6. Финальное укрепление контракта и тестов (№14, 12.12.2026, 16:06 (UTC+3))
-
-Сообщение пользователя, дословно:
-
-```text
-Оцени еще эти и реализуй с чем согласен:
+_PROJECTION_SQL = """
+WITH auth AS MATERIALIZED (
+  SELECT c.id, c.status, c.expires_at, c.recipient_name, c.recipient_role, c.purpose,
+         EXISTS (SELECT 1 FROM audit_events g
+                  WHERE g.consent_id = c.id AND g.event_type = 'granted') AS granted,
+         (c.status = 'active' AND c.expires_at > clock_timestamp()) AS active_now
+    FROM consents c
+   WHERE c.id = %s
+)
+SELECT a.status, a.expires_at, a.recipient_name, a.recipient_role, a.purpose,
+       a.granted, a.active_now, (a.granted AND a.active_now) AS valid, r.records
+  FROM auth a
+ CROSS JOIN LATERAL (
+        SELECT coalesce(jsonb_agg(jsonb_build_object(
+                   'claim_id', s.id, 'category', s.category, 'text', s.text
+               ) ORDER BY s.id), '[]'::jsonb) AS records
+          FROM (SELECT cl.id, cl.category, cl.text
+                  FROM consent_claims cc
+                  JOIN claims cl ON cl.id = cc.claim_id AND cl.owner_id = cc.owner_id
+                 WHERE cc.consent_id = a.id
+                   AND a.granted AND a.active_now
+                   AND cl.status = 'active'
+                 ORDER BY cl.id) s
+       ) r
+"""
 ```
 
-Приложенный список правок, дословно:
-
-```text
-Список правок для следующего PR. Его можно передать разработчику как есть. Пункты идут по приоритету.
-
-## Обязательные перед сдачей
-
-**1. Привести цифры в документах к последнему прогону (`79 passed`).**
-- Файлы: `docs/STAGE_LOG.md` (строки 5 и 52), `docs/TEST_REPORT.md` (строки 29 и 46), `docs/AI_PROMPTS.md` (строка 14).
-- Заменить `72 passed` на `79 passed`. Время около 40 с вместо 31 с.
-- Проверить, что везде указан один и тот же прогон из `docs/evidence/pytest_all.txt`.
-- Готово, когда: `grep -rn "72 passed" docs README.md` ничего не находит.
-
-**2. Описать миграции `003` и `004`.**
-- Файлы: `docs/DB_SCHEMA.md` и `docs/STAGE_LOG.md` (раздел «Миграции» в README, если он есть).
-- Для каждой миграции написать, что она меняет и почему. `003` вводит отдельный CHECK на `details` для каждого типа события. `004` пересоздаёт эти CHECK, потому что UNKNOWN в SQL проходит CHECK.
-- Добавить в README команду `scripts/migrate.py`, в которой видны все четыре версии.
-- Готово, когда: из документов понятно, почему схема отличается от `001`/`002` в ТЗ. Ссылка на E-22 и E-23 из `SPEC_ERRATA.md` есть.
-
-## Желательные
-
-**3. Заголовки безопасности на неожиданной 500.**
-- Файл: `app/main.py`, обработчик `unhandled`.
-- Сейчас ответ формируется вне `SecurityHeadersMiddleware`. Добавить в `JSONResponse` те же заголовки: `Content-Security-Policy`, `X-Content-Type-Options`, `Cache-Control: no-store`, `Referrer-Policy`. Лучше вынести набор заголовков в общую константу.
-- Тест: приложение с искусственной ошибкой возвращает 500, а в `test_security_headers` есть этот случай.
-
-**4. Единый формат ошибок для 404 и 405.**
-- Файл: `app/main.py`.
-- Добавить обработчик `StarletteHTTPException`: вернуть `{"error": {"code": "not_found" | "method_not_allowed", "message": …, "details": {}}}`.
-- В `app/routers/consents.py` для `PATCH /api/consents/{consent_id}` принять параметр как `str`, чтобы любой идентификатор давал 405, а не 422.
-- Дописать тест в `test_02_validation.py` или `test_06_access.py`: `PATCH /api/consents/not-a-uuid` → 405, `GET /api/nope` → 404, оба в формате `error.code`.
-- Обновить `docs/API_CONTRACT.md` и `docs/openapi.json` (`python scripts/export_openapi.py`).
-
-**5. Отключить Swagger вне dev и test.**
-- Файл: `app/main.py`.
-- В `FastAPI(...)` передать `docs_url=None, redoc_url=None, openapi_url=None`, когда `settings.app_env == "prod"`.
-- Проверить, что `scripts/export_openapi.py` продолжает работать (генерирует схему не через HTTP).
-- Тест: при `APP_ENV=prod` `/docs` и `/openapi.json` отвечают 404.
-
-**6. Требовать `exp` и `sub` в JWT.**
-- Файл: `app/auth.py`, функция `current_user`.
-- В `jwt.decode(...)` добавить `options={"require": ["exp", "sub"]}`.
-- Тест: токен, подписанный верным секретом, но без `exp`, даёт 401.
-
-**7. Оставить явный тест на разрешение без события `granted`.**
-- Файл: `tests/test_06_access.py`, `test_fail_closed_not_granted`.
-- Убедиться, что тест вставляет разрешение прямым SQL (от имени `orta_admin`), отправляет проекцию и проверяет `403 permission_not_granted`, пустые `records` и запись `read_denied` с `reason: not_granted`.
-- Если тест уже именно это делает, добавить в `docs/TEST_REPORT.md` (тест 6) ссылку на него как на подтверждение защиты на уровне приложения.
-
-## Проверка после правок
-
-1. `pytest -v -rs tests/` даёт `0 failed` и `0 skipped`. Новое число тестов записать в документы (пункт 1).
-2. Обновить `docs/evidence/pytest_all.txt` и `docs/openapi.json`.
-3. Повторить `grep` секретов в `docs/`, как требует правило маскирования.
-
-Пункты 1 и 2 нужны для сдачи, потому что чек-лист оценивает совпадение отчёта с реальным результатом. Остальные пять повышают качество, но на баллы почти не влияют.
+```python
+                found = conn.execute(
+                    "SELECT id FROM consents WHERE token_hash = %s FOR SHARE",
+                    (digest,),
+                ).fetchone()
+                if found is None:
+                    raise _UnknownToken()
+                # Consent row first, then claim rows by id. Authorization runs only after both.
+                conn.execute(_LOCK_CLAIMS_SQL, (found["id"],))
+                decision = conn.execute(_PROJECTION_SQL, (found["id"],)).fetchone()
 ```
 
-**Ответ / изменения:** [PR #3](https://github.com/khuzink/orta-context-gateway/pull/3), [6a50ca9](https://github.com/khuzink/orta-context-gateway/commit/6a50ca9f992f4a703d90ab4b3e6167eb3ac4bf29). В фактическом описании PR перечислены общие заголовки безопасности на 500, единый error envelope 404/405, отключение OpenAPI в prod, обязательные exp/sub в JWT, fail-closed и актуализация документации.
+### В чём была ошибка и почему правка её закрывает
 
-**Проверка:** [pytest-лог 6a50ca9 — 84 passed in 40.36s](https://github.com/khuzink/orta-context-gateway/blob/6a50ca9f992f4a703d90ab4b3e6167eb3ac4bf29/docs/evidence/pytest_all.txt), полный прогон без fail/skip, OpenAPI сверена с приложением. Это итоговое серверное число тестов; исторические 72/79 в цитатах и ссылках этого журнала намеренно не заменены на 84, поскольку документирует реальные этапы.
+Чтение проекции должно отдать текст утверждения только пока разрешение ещё действует. Старый запрос в одном операторе сначала запоминал «срок ещё не вышел» (`active_now`) в CTE, и только потом, в том же операторе, ждал блокировку строк утверждений.
+
+В PostgreSQL при уровне `READ COMMITTED` ожидание `FOR SHARE` устроено так: когда блокировку наконец отдают, строка может уже быть новой, отредактированной, пока запрос ждал. Тест как раз держит `FOR UPDATE` на утверждении. Проекция успевает записать `active_now = true`, потом ждёт. За время ожидания срок разрешения кончается, и в утверждение записывается текст `Edited after expiry`. Старый код после ожидания читал уже новый текст, но решение о сроке оставалось старым `true`. Ответ был `200`, и получатель видел формулировку, которая появилась после конца разрешения.
+
+Правка меняет порядок. Сначала блокируется строка согласия (`FOR SHARE` по хэшу токена), затем отдельным оператором — строки утверждений по `id` (`FOR SHARE`). Только когда обе блокировки уже есть, выполняется запрос с `clock_timestamp()`, проверкой `granted` и статуса и чтением текста. Ожидание происходит до решения о доступе. Если за время ожидания срок вышел, новая проверка это видит: тест получает `403 permission_expired`, пустой `records`, и текста `Edited after expiry` в ответе нет. `docs/STAGE_LOG.md` фиксирует, что на том же прогоне дедлока не было.
+
+## Дополнение из редакции, влитой в main
+
+Фрагменты ниже взяты из `docs/AI_PROMPTS.md` на слиянии [PR #5](https://github.com/khuzink/orta-context-gateway/pull/5) (`137dcdc`). В выгрузке от 12.12.2026 этих промптов интерфейса нет. Роль аудита по-прежнему описана во вступлении этого файла: внешние ревью 2, 4, 6, 11 и 12, а R-01 подтверждён RED-тестом.
 
 ### 1.7. Проверяемая динамика
 
@@ -336,44 +377,3 @@ assert [a["event_type"] for a in api.get("/api/consents/"+new["id"]+"/audit").js
 В [test_04_rollback.py](../tests/test_04_rollback.py) на отдельной тестовой БД выдано разрешение; заголовок `X-Simulate-Failure: after-consent-update` вызывает исключение между UPDATE и INSERT в общей транзакции. Результат выполненного автотеста: 500 simulated_failure, статус active, revoked_at и revoke_reason NULL, count(revoked)=0, чтение 200. Повтор без сбоя: 200, событие revoked ровно одно. [T5](../tests/test_05_concurrency.py) дополнительно подтверждает 200/409 и одно событие в гонке. Команда: `pytest -v -rs tests/test_04_rollback.py tests/test_05_concurrency.py` на подготовленной изолированной orta_test; не запускать одновременно с ручной репетицией в этой БД. Флаг fault injection выключен в обычном окружении и запрещён для prod.
 
 Специальная мутация в отдельной ветке по п. 9.1(5) не выполнялась и не заявляется: для R-01 уже имеются реальная ошибка и RED/GREEN, для T4 — действительный контролируемый отказ операции. Очный показ SQL «до → после сбоя → успешный отзыв» ещё предстоит студенту.
-
-## 5. Статус комплекта для защиты
-
-- Два исходных задания на реализацию и аудит backend (§1.2–1.3) и два фактических набора запросов на реализацию и проверку frontend (§2–3) сохранены с контекстом, результатами и ссылками на проверки.
-- Исходные задания на реализацию и аудит backend восстановлены из предоставленного студентом журнала Cursor (№10–11); добавлены последующие точные запросы №12–14, фактические выдержки из PR/коммитов и исторические pytest-логи. Резюме результатов не выдаются за дословные ответы AI.
-- Технические примеры R-01/R-05 и T4 подтверждены. Самостоятельное объяснение студентом и живая демонстрация оцениваются преподавателем на защите.
-- Никаких открытых токенов, паролей, JWT или реальных данных. Полная выгрузка истории хранится отдельно; в публичном журнале оставлены только относящиеся к учебной работе материалы.
-
----
-
-# Историческая запись: сверка фаз 1–2 с ТЗ (до реализации UI)
-
-Реализация фаз 1–2 собрана по замороженному ТЗ v1.2.1 (разделы 0–8) и по дополнительному заданию на чтение для будущего интерфейса. Шаблоны промптов аудита из п. 9.2 и 9.3 ТЗ в этот первоначальный прогон отдельно не отправлялись: проверка сделана исполнением тестов на PostgreSQL 16, а не разбором текста модели.
-
-## Что проверялось исполнением
-
-- Схема, составные внешние ключи, шесть триггеров, роль `orta_app` и отказ `42501` — тесты 2 и 6.
-- Выдача на конкретную `revision`, оба порядка Grant↔Edit и Read↔Revoke — тест 5.
-- Откат отзыва между `UPDATE` и `INSERT`, игнорирование fault injection при выключенном флаге, отказ старта при `APP_ENV=prod` — тест 4.
-- Проекция одним SQL, `permission_not_granted`, граница `expires_at` — тест 6.
-- Миграция `002` без изменения старых строк и backup/restore по 16 ключам JSON-снимка — тесты 7 и 8.
-- `EXPLAIN (ANALYZE, BUFFERS)` до и после `idx_audit_consent_created` — `docs/PERFORMANCE.md`.
-
-Итог прогона: 84 passed, 0 skipped, 0 failed (40.36 с). Журнал: `docs/evidence/pytest_all.txt`.
-
-## Что оказалось расхождением ТЗ, а не кода
-
-Записи E-16…E-19 в `docs/SPEC_ERRATA.md`:
-
-- module-фикстуры не могут зависеть от function-scoped `base_url`;
-- скобка в п. 7.2 перечисляет причины отказа не в том порядке, что алгоритм п. 7.3 (код следует п. 7.3);
-- два CHECK сообщают не то имя, которого ждёт тест 2, когда строку отвергает сразу пара ограничений;
-- `DROP DATABASE` в `restore.sh` нуждается в снятии чужих сессий.
-
-Ожидаемые результаты в `docs/TEST_REPORT.md` под эти наблюдения не подгонялись.
-
-## Что добавлено сверх таблицы п. 7.2
-
-Только чтения, которые задание на фазы 1–2 потребовало для независимости от экранов: счётчик и краткий список действующих разрешений на утверждении, `GET /api/claims/{id}/consents` и `GET /api/audit`. Таблицы и инварианты `INV-01`…`INV-07` не расширялись. Запись E-20.
-
-На момент этой исторической записи интерфейс п. 3.4 ещё не реализовывался. Контролируемый дефект «убрать условие отзыва и показать падение теста» не вносился: обязательные тесты уже проходят на текущем коде, а отдельная ветка с поломкой в эту поставку не вливалась.
