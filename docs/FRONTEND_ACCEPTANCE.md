@@ -1,7 +1,7 @@
 # ORTA Context Gateway — приёмка frontend учебного проекта
 
-Дата: 2026-12-16. Ветка: `frontend/course-ui`, [PR #4 (draft)](https://github.com/khuzink/orta-context-gateway/pull/4).
-Эталон backend: `54b74bfa2d24ccb00f88008a6f1aa4f96eb4bd5d`. Код API, схема, миграции, исходные backend-тесты и CI, CSP и main не изменяются.
+Дата приёмки: 2026-12-16. Ветка: `frontend/course-ui`, [PR #4](https://github.com/khuzink/orta-context-gateway/pull/4), объединён в main после отдельного согласования 16.12.2026. Статус уточнён 18.12.2026: принят срез `5d5c554`.
+Эталон backend: `54b74bfa2d24ccb00f88008a6f1aa4f96eb4bd5d`. Код API, схема, миграции, исходные backend-тесты и CI, CSP не изменены; main изменён только слиянием согласованного PR #4.
 
 ## Источники
 
@@ -91,4 +91,4 @@
 
 Техническая проверка на [c785fb3](https://github.com/khuzink/orta-context-gateway/tree/c785fb3e7363aa6b40b8f06aa8a803e1569d5612): [84 backend-теста — success](https://github.com/khuzink/orta-context-gateway/actions/runs/49851544187), [сквозная frontend-приёмка Day/Night — success](https://github.com/khuzink/orta-context-gateway/actions/runs/49851543844); [smoke функционально неизменного 78be400 — success](https://github.com/khuzink/orta-context-gateway/actions/runs/49848848754). На c785fb3 добавлена регрессия повторного ввода того же токена. Сравнение Git-деревьев с базой 54b74bf: все исходные файлы приложения API, миграции, зависимости, существующие тесты и CI, спецификация и OpenAPI побайтно совпадают по blob SHA; изменены существующие файлы статики, добавлены frontend-ресурсы, документация и отдельные frontend-проверки.
 
-Статус: техническая приёмка учебной ветки завершена. PR #4 остаётся draft до отдельного согласия на слияние. Временный стенд не является постоянно действующим production-развёртыванием. Ограничения браузерной и WCAG-проверки указаны выше.
+Статус: техническая приёмка завершена, PR #4 объединён в main. Итоговый проверенный коммит [5d5c554](https://github.com/khuzink/orta-context-gateway/tree/5d5c554339be872f96a6d72caeca1c995ea77140): [84 backend-теста](https://github.com/khuzink/orta-context-gateway/actions/runs/49855894369), [smoke](https://github.com/khuzink/orta-context-gateway/actions/runs/49855894046), [live PostgreSQL + Chromium](https://github.com/khuzink/orta-context-gateway/actions/runs/49855894066) — success. Актуальные статусы T1–T8 и непроверенные отдельно ручные сценарии приведены в [TEST_REPORT](TEST_REPORT.md). Временный стенд не является постоянно действующим production-развёртыванием. Ограничения браузерной и WCAG-проверки указаны выше.
