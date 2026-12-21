@@ -1,0 +1,10 @@
+1. До: status=active; revoked_at заполнено=False; revoke_reason заполнено=False; событий revoked=0
+2. Контролируемый сбой: HTTP 500 simulated_failure
+3. После отката: status=active; revoked_at заполнено=False; revoke_reason заполнено=False; событий revoked=0
+4. После отката чтение: HTTP 200
+5. Успешный отзыв: HTTP 200
+6. После COMMIT: status=revoked; revoked_at заполнено=True; revoke_reason заполнено=True; событий revoked=1
+7. Повторный отзыв: HTTP 409 already_revoked
+8. После повтора: status=revoked; revoked_at заполнено=True; revoke_reason заполнено=True; событий revoked=1
+9. После отзыва чтение: HTTP 403 permission_revoked; records=[]
+PASS: атомарность, откат, повторный отзыв и запрет последующего чтения.
